@@ -33,6 +33,7 @@ from theme_keywords import keyword  # noqa: E402   (2026-10-07 굵은 40개 묶�
 import news_keywords as NK  # noqa: E402            (2026-10-07 뉴스 키워드 테마: 페스트 오분류 사건)
 import krx_close as KC  # noqa: E402                (2026-10-14 KRX 정규장 종가 복원: 애프터마켓 섞임 사건)
 import news_review as NR  # noqa: E402              (2026-10-18 뉴스 테마 AI 검토: 향해·북미 오탐 사건)
+import spikes as SP  # noqa: E402                   (2026-12-04 장중 고가 +15% & 거래대금 1,500억↑, 사용자 13970)
 import math
 
 # ── 설정 ─────────────────────────────────────────────
@@ -205,15 +206,17 @@ def tv_today():
     """트레이딩뷰 스캐너 = KRX 정규장 시세(넥스트레이드 애프터마켓 미포함), 한 번 호출로 전 종목.
     {code: (종가, 등락률 %, 거래대금 억원 = 종가×거래량)}. 2026-10-14 도입:
     네이버 시세는 장 마감 뒤 애프터마켓 가격이 섞여 정규장 등락률과 어긋났다(국제약품 10/13 사이트 +16.56% · KRX +15.40%)"""
-    body = {"columns": ["name", "close", "change", "Value.Traded", "type", "subtype"], "range": [0, 8000],
+    body = {"columns": ["name", "close", "change", "Value.Traded", "type", "subtype", "high"], "range": [0, 8000],
             "markets": ["korea"]}
     r = requests.post(TV_SCAN, json=body, headers=H, timeout=30)
     out = {}
     for x in r.json().get("data", []):
-        code, cl, chg, val, ty, sub = x["d"]
+        code, cl, chg, val, ty, sub, hi = x["d"]
         if ty != "stock" or sub != "common" or not cl or chg is None or val is None:
             continue
-        out[str(code)] = (float(cl), float(chg), float(val) / 1e8)
+        prev = float(cl) / (1 + float(chg) / 100)   # 2026-12-04: 고가 등락률(장중 큰돈 ⚡)용 전일 종가
+        hip = (float(hi) / prev - 1) * 100 if hi else None
+        out[str(code)] = (float(cl), float(chg), float(val) / 1e8, hip)
     return out
 
 
@@ -262,7 +265,14 @@ def collect():
     if len(tv) > 1500:
         price_src = "krx_tv"
         names, mkc = load(RAW / "names.json", {}), load(RAW / "mk.json", {})
-        for code, (cl, chg, val) in tv.items():
+        spk = []                             # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,500억↑ (종가가 밀린 종목도)
+        for code, (cl, chg, val, hip) in tv.items():
+            if code[-1] == "0" and SP.passes(hip, val):
+                name, mk, ok = name_mk(code, nav, names, mkc)
+                if ok and "스팩" not in name:
+                    spk.append((code, name, hip, chg, val))
+        print("장중 큰돈", SP.day(today.replace("-", ""), spk))
+        for code, (cl, chg, val, hip) in tv.items():
             if code[-1] != "0" or chg < RAW_MIN_CHG or val < RAW_MIN_VALUE:
                 continue
             name, mk, ok = name_mk(code, nav, names, mkc)
@@ -412,7 +422,8 @@ def krx_repair(start="20260901"):
 
 
 # ── 뉴스 ─────────────────────────────────────────────
-UPW = re.compile(r"급등|상승|강세|상한가|오름|↑|신고가|돌파|껑충|날개|훨훨|불기둥")
+UPW = re.compile(r"급등|상승|강세|상한가|오름|↑|신고가|돌파|껑충|날개|훨훨|불기둥|폭등|반등|랠리|활짝|上|웃음꽃|방긋|들썩|"
+                 r"훈풍|폭풍매수|질주|치솟|솟구")
 
 
 def passes(s):
@@ -460,6 +471,54 @@ WHY = re.compile(r"수혜|기대|계약|공급|실적|인수|승인|임상|개�
 
 def clean_name(name):
     return re.sub(r"\(.*?\)", "", name).strip()
+
+
+# ── 이유 기사 거르기 (2026-12-04 donsan 벤치마킹, 사용자 13968 «1») ──
+# 12/3 이유 기사 52개 중 9개가 엉뚱했다: 종목명이 제목에 «글자로 들어 있기만» 하면 통과해서
+# 우리기술 → «우리기술투자» 기사, GS → «GS건설», 두산 → «두산에너빌리티» 기사가 붙었고(다른 회사),
+# 점수 문턱이 없어 «공공미술 공모전»·«브랜드평판»·«국민연금 지분» 같은 비재료 기사도 붙었다.
+# 원칙: 엉뚱한 이유보다 빈칸(«그날 종목 기사 없음 · 테마 동반 강세»)이 낫다. donsan도 이유와 겹칠 때만 기사를 붙인다.
+JUNK = re.compile(r"브랜드\s?평판|공모전|퇴직연금|국민연금|담보\s?계약|주식\s?담보|사회공헌|봉사활동|기부금|성금|장학금|후원|"
+                  r"시상식|장관상|임원\s?인사|정기\s?인사|인사\s?단행|채용|전환사채|교환사채|전환청구|CB\s?발행|EB\s?발행|"
+                  r"고객\s?만족|우수사업자|우수기업|ESG\s?평가|지분율?\s?[\d.]+%로|자기주식\s?(?:보통주식\s?)?[\d,]+주\s?처분|"
+                  r"순매도|하락 마감|커뮤니티 포스트|프로야구|KBO|K리그|야구|축구|배구|농구|수상자")
+# 이유로 붙이려면 «오른 이야기»여야 한다: 주가 움직임(특징주·급등…) 또는 재료 단어 또는 그 테마 이름이 제목에 있을 것
+RELEVANT = re.compile(r"특징주|수주|계약|공급|납품|인수|합병|승인|임상|허가|기술이전|기술수출|흑자|실적|사상 최대|역대 최대|"
+                      r"MOU|협력|특허|수혜|부각|기대감|러브콜|모멘텀|정책|정부|상용화|양산|무상증자|자사주 소각|공개매수|"
+                      r"상장|선정|수출|투자 유치|증설|출시|[123]상|목표\s?주?가\s?상향|관련주")
+
+
+def load_ov():
+    """사람 수정 파일 pipeline/overrides.json (2026-12-04, donsan labels.js 방식: 사람이 고친 값이 언제나 우선)
+    pin {종목명: 테마} 모든 날 그 종목의 테마 후보를 하나로(업종 사전) · day {yyyymmdd: {종목명: 테마}} 그날만, 가장 강함
+    rename {yyyymmdd: {옛 이름: 새 이름}} 그날 테마 이름만 바꿈(마지막에 적용) · nowhy ["yyyymmdd|종목명"] 그 이유 기사 빼기"""
+    try:
+        return json.loads((BASE / "overrides.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+OV = {}
+WHY_MIN = 1               # 이유 기사 최소 점수(best_search, RELEVANT를 통과한 것 중). 아래면 붙이지 않는다
+ALIAS = ["LS전선", "LS일렉트릭", "LS마린솔루션", "GS칼텍스", "GS리테일", "SK온", "SK에코플랜트", "SK실트론", "삼성디스플레이",
+         "현대오일뱅크", "한화에어로", "한화오션", "두산에너빌", "두산밥캣", "두산로보틱스", "HD현대일렉", "현대일렉트릭",
+         "LG디스플레이", "LG에너지", "GS샵", "GS25", "GS에너지", "GS EPS", "CJ제일제당", "카카오뱅크", "카카오페이", "미래에셋증권", "미래에셋생명", "삼성바이오"]
+ALL_NAMES = set()         # build()가 채운다: 전 종목 이름 + ALIAS
+_SUP = {}
+
+
+def name_ok(q, t):
+    """제목 t에 종목명 q가 «그 회사로» 나오나. 더 긴 다른 이름(우리기술 ⊂ 우리기술투자, GS ⊂ GS건설)의 일부로만 나오면 아니다"""
+    if q not in t:
+        return False
+    sup = _SUP.get(q)
+    if sup is None:
+        sup = _SUP[q] = sorted((n for n in ALL_NAMES if q in n and n != q), key=len, reverse=True)
+    rest = t
+    for n in sup:
+        if n in rest:
+            rest = rest.replace(n, "■")
+    return q in rest
 
 
 def search_news(name, d, fetch=True):
@@ -530,18 +589,29 @@ def gnews(name, d, prev_d, fetch=True):
     return out
 
 
-def best_search(items, name, d=None, prefer=None):
+def why_score(t, d, it, prefer=None):
+    return (3 if "특징주" in t else 0) + min(3, len(WHY.findall(t))) + (1 if UPW.search(t) else 0) \
+        - (4 if ROBOT.search(t) else 0) - (5 if JUNK.search(t) else 0) \
+        + (2 if (d is None or it.get("dt", d)[:8] == d) else 0) + (4 if prefer and prefer in t else 0)
+
+
+def best_search(items, name, d=None, prefer=None, min_score=None, theme=None):
     q = clean_name(name)
     best, bs = None, -99
+    th = [w for w in re.split(r"[·\s]+", theme or "") if len(w) >= 2]
     for it in items or []:
         t = it["t"]
-        if q not in t:
+        if not name_ok(q, t):                 # 2026-12-04: 글자 포함 → 그 회사 이름으로 나올 때만
             continue
-        s = (3 if "특징주" in t else 0) + min(3, len(WHY.findall(t))) + (1 if UPW.search(t) else 0) \
-            - (4 if ROBOT.search(t) else 0) + (2 if (d is None or it.get("dt", d)[:8] == d) else 0) \
-            + (4 if prefer and prefer in t else 0)
+        # 2026-12-04: 오른 이야기가 아닌 기사(신제품 공개·공공미술 설치…)는 이유로 안 씀. prefer(종목 제목에서 뽑은
+        # 키워드)는 관련성 근거로 안 쓴다 — 제 기사에서 뽑은 단어라 아무 기사나 통과시킨다(12/3 현대건설 «공공미술»)
+        if min_score is not None and not (UPW.search(t) or RELEVANT.search(t) or any(w in t for w in th)):
+            continue
+        s = why_score(t, d, it, prefer)
         if s > bs:
             best, bs = it, s
+    if best is not None and min_score is not None and bs < min_score:
+        return None
     return best
 
 
@@ -604,9 +674,20 @@ def news_all():
 
 
 # ── 분류·빌드 ─────────────────────────────────────────
-def classify(stocks, sg, ng=None):
+def classify(stocks, sg, ng=None, fix=None, pin=None):
+    """fix {code: 테마} = 사람이 정한 그날 테마(맨 먼저) · pin {code: 테마} = 업종 사전(네이버 단계에서 그 테마 하나만 후보)"""
+    fix, pin = fix or {}, pin or {}
     rem = [s for s in stocks if passes(s)]
     themes = []
+    byfix = defaultdict(list)                 # ⓪ 사람 수정(overrides.json day)
+    for s in rem:
+        if s["code"] in fix:
+            byfix[fix[s["code"]]].append(s)
+    for k in sorted(byfix):
+        ss = byfix[k]
+        themes.append({"name": k, "stocks": sorted(ss, key=lambda x: -x["chg"]),
+                       "score": round(sum(weight(x) for x in ss), 2), "fix": True})
+    rem = [s for s in rem if s["code"] not in fix]
     while ng:                                 # ① 그날 뉴스 키워드를 함께 가진 종목부터 묶는다
         cand = [(k, [s for s in rem if s["code"] in cs]) for k, cs in ng.items()]
         cand = [(k, ss) for k, ss in cand if len(ss) >= THEME_MIN]
@@ -619,8 +700,8 @@ def classify(stocks, sg, ng=None):
         rem = [s for s in rem if s["code"] not in ids]
     while rem:                                # ② 나머지는 네이버 키워드 테마로
         cnt = defaultdict(list)
-        for s in rem:
-            for g in sg.get(s["code"], ()):
+        for s in rem:                         # 업종 사전에 있는 종목은 그 테마만 후보 (12/3 대한전선 → «원전» 오분류 사건)
+            for g in ((pin[s["code"]],) if s["code"] in pin else sg.get(s["code"], ())):
                 cnt[g].append(s)
         if not cnt:
             break
@@ -654,6 +735,14 @@ def build():
     days = sorted(p.stem for p in (RAW / "days").glob("*.json"))
     stock_names = {clean_name(n) for v in load(RAW / "naver_themes.json", {}).values() for _, n in v["stocks"]}
     stock_names |= {clean_name(n) for n in load(RAW / "names.json", {}).values()}
+    ALL_NAMES.clear()
+    ALL_NAMES.update(stock_names | set(ALIAS))
+    _SUP.clear()
+    OV.clear()
+    OV.update(load_ov())
+    spk_all = SP.load()
+    ncache = load(RAW / "theme_name_review.json", {})
+    nfresh = []
     hist_lead, hist_seen = [], []
     stat_rows = []
     months = defaultdict(list)
@@ -669,6 +758,8 @@ def build():
             tl = [x["t"] for x in (gnews(s["name"], d, prev_d, fetch=False) or [])
                   if prev_d + "1530" <= x["dt"] <= d + "1800"]
             tl += [x["t"] for x in (search_news(s["name"], d, fetch=False) or [])]
+            qn = clean_name(s["name"])
+            tl = [x for x in tl if name_ok(qn, x)]   # 2026-12-04: 다른 회사 기사(우리기술투자 등)로 키워드를 뽑지 않게
             tls[s["code"]] = tl
             stock_kw[s["code"]] = NK.top_keywords(tl, clean_name(s["name"]), stock_names)
         # 네이버에 이미 같은 이름(또는 그걸 포함한 이름)의 테마가 있으면 그쪽 구성이 더 정확하다
@@ -681,7 +772,16 @@ def build():
                 if k not in ng and not any(k.rstrip("주株") in name or name in k for name in TSIZE):
                     print(f"뉴스 테마 제외(같은 계열) {d} {k}: {'·'.join(names[c] for c in cs)}")
         ng = NR.review(d, ng, tls, names, rcache, fresh)   # 규칙을 통과한 후보를 Haiku가 한 번 더 본다. 떨어지면 네이버 테마 단계로
-        themes = classify(day["stocks"], sg, ng)
+        by_name = {s["name"]: s["code"] for s in day["stocks"]}
+        fix = {by_name[n]: t for n, t in (OV.get("day") or {}).get(d, {}).items() if n in by_name}
+        pin = {by_name[n]: t for n, t in (OV.get("pin") or {}).items() if n in by_name}
+        themes = classify(day["stocks"], sg, ng, fix=fix, pin=pin)
+        # 주도 테마 이름을 그날 기사로 한 번 더 본다(Haiku, 후보 = 종목들의 네이버 테마 이름). 실패하면 그대로
+        themes = NR.name_review(d, themes, sg, tls, ncache, nfresh)
+        for t in themes:                      # 사람이 고친 이름이 마지막
+            t["name"] = (OV.get("rename") or {}).get(d, {}).get(t["name"], t["name"])
+        spk = spk_all.get(d, [])
+        big = {r[0]: r for r in spk}
         nx = load(RAW / "nxt" / f"{d}.json", {})
         hist_lead.append({t["name"] for t in themes if t["lead"]})
         hist_seen.append({t["name"] for t in themes if not t.get("etc")})
@@ -695,10 +795,13 @@ def build():
                      if prev_d + "1530" <= x["dt"] <= d + "1800"]
                 kws_ = stock_kw.get(s["code"]) or []
                 pref = t["name"] if t.get("news") else (kws_[0][0] if kws_ else None)
-                nw = best_search(cand, s["name"], d, prefer=pref)
-                if nw is None:
+                nw = best_search(cand, s["name"], d, prefer=pref, min_score=WHY_MIN, theme=t["name"])
+                if nw is None:                # 보조: 네이버 종목 뉴스(같은 시간 창, 같은 거르기)
                     nc = load(RAW / "news_cache" / f"{s['code']}.json", {"items": []})
-                    nw = pick_news(nc["items"], s["name"], d, prev_d)
+                    nw = best_search([x for x in nc["items"] if prev_d + "1530" <= x["dt"] <= d + "1800"],
+                                     s["name"], d, prefer=pref, min_score=WHY_MIN, theme=t["name"])
+                if nw and f"{d}|{s['name']}" in OV.get("nowhy", []):
+                    nw = None                 # 사람이 뺀 이유 기사
                 r = {"c": s["code"], "n": s["name"], "chg": s["chg"], "val": s["val"]}
                 kws = sorted(sg.get(s["code"], set()) - {t["name"]}, key=lambda k: (TSIZE.get(k, 999), k))[:3]
                 if kws:
@@ -706,6 +809,8 @@ def build():
                 if s["code"] in nx:
                     r["nx"] = nx[s["code"]]["tot"]
                     r["nxe"] = nx[s["code"]]["ext"]
+                if s["code"] in big:          # ⚡ 장중 고가 +15% & 거래대금 1,500억↑ (사용자 13970)
+                    r["big"] = big[s["code"]][2]
                 if nw:
                     r["why"], r["u"], r["o"] = nw["t"], nw["u"], nw["o"]
                     srcs.append({"t": nw["t"], "u": nw["u"], "o": nw["o"], "chg": s["chg"]})
@@ -767,11 +872,16 @@ def build():
                 stat_rows.append((d, grp, r["c"]))
                 if "_g2" in r:
                     stat_rows.append((d, r.pop("_g2"), r["c"]))
+                if "big" in r:
+                    stat_rows.append((d, "big", r["c"]))
+        inlist = {r["c"] for t in out_t for r in t["stocks"]}
+        spk_out = [{"c": c, "n": n, "hi": h, "chg": ch, "val": v, "in": c in inlist} for c, n, h, ch, v in spk]
         temp = {"lim": sum(x["chg"] >= LIMIT_UP for x in day["stocks"]),
                 "p15": sum(x["chg"] >= 15 for x in day["stocks"]), "up": len(day["stocks"])}
         months[d[:6]].append({"d": d, "kospi": day["kospi"], "kosdaq": day["kosdaq"], "n": n, "temp": temp,
                               "src": day.get("src"), "summary": summ, "themes": out_t, "win": len(win_l),
-                              "news": [{"t": s["t"], "u": s["u"], "o": s["o"]} for s in srcs], "cool": cool})
+                              "news": [{"t": s["t"], "u": s["u"], "o": s["o"]} for s in srcs], "cool": cool,
+                              "spk": spk_out})
     # 온도 단계 0~4 = 전체 기록에서 "4%↑ 종목 수"의 5분위 (국면이 바뀌어도 상대 비교가 되게)
     ups = sorted(x["temp"]["up"] for arr in months.values() for x in arr)
     for arr in months.values():
@@ -787,6 +897,10 @@ def build():
                               default=""),
         "search": {k: sorted(v) for k, v in search.items()}})
     print("build", len(days), "days", len(months), "months")
+    if nfresh:
+        save(RAW / "theme_name_review.json", ncache)
+        for f in nfresh:
+            print("테마 이름 검토", f)
     if fresh:
         save(RAW / "news_review.json", rcache)
         for f in fresh:

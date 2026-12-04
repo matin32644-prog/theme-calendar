@@ -104,6 +104,126 @@ def ask(cands):
     return res
 
 
+NAME_SYSTEM = """너는 한국 주식 '주도주 달력'의 검수자다. 그날 7% 이상 오른 종목들을 네이버 증권 테마 소속으로 묶은 '주도 테마'를 받는다.
+지금 이름은 묶음 종목들이 가장 많이 함께 속한 네이버 테마라서, 그날 실제로 오른 이유와 어긋날 때가 있다.
+예) 대한전선·효성중공업·LS ELECTRIC이 미국 전력망 투자 기대에 올랐는데 셋 다 '원전' 테마에도 속해서 '원전'으로 묶임 → '전력설비'가 맞다.
+
+테마마다 지금 이름, 후보 이름 목록, 종목별 등락률·거래대금·그날 기사 제목이 주어진다.
+할 일: 기사 제목으로 보아 이 종목들이 그날 같이 오른 이유를 가장 잘 나타내는 이름을 후보 목록에서 하나 고른다.
+- 지금 이름이 그날 이유와 맞으면 그대로 둔다. 이게 기본값이다.
+- 바꾸는 건 종목 과반의 기사 제목이 분명히 다른 이유를 말할 때만. 한 종목 기사만 보고 바꾸지 않는다.
+- 후보 목록에 없는 이름은 쓰지 않는다. 기사가 없거나 판단이 안 서면 그대로.
+reason은 한국어 20자 이내."""
+
+NAME_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "reason": {"type": "string"}},
+                "required": ["id", "name", "reason"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["results"],
+    "additionalProperties": False,
+}
+
+TOP = ("특징주", "급등", "상한가", "강세", "상승")
+
+
+def _ask_names(cands):
+    key = api_key()
+    if not key:
+        print("테마 이름 검토 건너뜀: API 키 없음")
+        return None
+    try:
+        import anthropic
+    except ImportError:
+        print("테마 이름 검토 건너뜀: anthropic 패키지 없음")
+        return None
+    lines = []
+    for c in cands:
+        lines.append(f"[{c['id']}] 지금 이름: {c['name']}")
+        lines.append("  후보: " + ", ".join(c["opts"]))
+        for s in c["stocks"]:
+            lines.append(f"  - {s['n']} {s['chg']:+.1f}% 거래대금 {s['val']:,.0f}억: " +
+                         (" / ".join(s["titles"]) if s["titles"] else "(그날 기사 없음)"))
+    try:
+        client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=60)
+        r = client.messages.create(
+            model=MODEL, max_tokens=1500, system=NAME_SYSTEM,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": NAME_SCHEMA}},
+            messages=[{"role": "user", "content": "\n".join(lines)}],
+        )
+    except Exception as e:
+        print("테마 이름 검토 실패:", type(e).__name__, str(e)[:200])
+        return None
+    if r.stop_reason != "end_turn":
+        print("테마 이름 검토 실패: stop_reason", r.stop_reason)
+        return None
+    try:
+        text = next(b.text for b in r.content if b.type == "text")
+        res = {x["id"]: {"name": x["name"].strip(), "reason": x["reason"][:40]} for x in json.loads(text)["results"]}
+    except Exception as e:
+        print("테마 이름 검토 실패: 응답 해석", type(e).__name__)
+        return None
+    u = r.usage
+    print(f"테마 이름 검토 {len(cands)}건 · 입력 {u.input_tokens} 출력 {u.output_tokens} 토큰")
+    return res
+
+
+def name_review(d, themes, sg, titles, cache, fresh):
+    """2026-12-04 (donsan 벤치마킹, 사용자 13968 «1»): 주도 테마(뉴스 테마·사람 수정 제외)의 이름을 그날 기사로 다시 고른다.
+    후보 = 묶음 종목들의 네이버 테마 이름(+ 지금 이름) → 이름이 늘 네이버 테마라 확산도·3개월 횟수가 그대로 이어진다.
+    캐시 raw/theme_name_review.json «날짜|지금 이름|코드들» → {"name", "reason"}. 실패하면 그대로(캐시 안 남김)"""
+    todo = []
+    used = {t["name"] for t in themes}
+    for t in themes:
+        if not t.get("lead") or t.get("news") or t.get("fix") or t.get("etc"):
+            continue
+        codes = sorted(s["code"] for s in t["stocks"])
+        cid = f"{d}|{t['name']}|{','.join(codes)}"
+        opts = sorted({g for s in t["stocks"] for g in sg.get(s["code"], ())} | {t["name"]})
+        todo.append((t, cid, opts))
+    need = [(t, cid, opts) for t, cid, opts in todo if cid not in cache]
+    if need:
+        cands = []
+        for j, (t, cid, opts) in enumerate(need):
+            stocks = []
+            for s in sorted(t["stocks"], key=lambda x: -x["val"])[:8]:
+                ts = list(dict.fromkeys(" ".join(x.split()) for x in titles.get(s["code"], [])))
+                ts.sort(key=lambda x: -sum(w in x for w in TOP))
+                stocks.append({"n": s["name"], "chg": s["chg"], "val": s["val"], "titles": ts[:2]})
+            cands.append({"id": f"t{j + 1}", "name": t["name"], "opts": opts, "stocks": stocks})
+        res = _ask_names(cands)
+        if res is None:
+            fresh.append((d, "FAIL", [t["name"] for t, _, _ in need], None))
+        else:
+            for j, (t, cid, opts) in enumerate(need):
+                v = res.get(f"t{j + 1}")
+                if v is None:
+                    continue
+                if v["name"] not in opts:     # 후보 밖이면 그대로
+                    v = {"name": t["name"], "reason": "후보 밖 답 → 그대로"}
+                cache[cid] = v
+                fresh.append((d, t["name"], v["name"], v["reason"]))
+    for t, cid, opts in todo:
+        v = cache.get(cid)
+        n_in = sum(v["name"] in sg.get(s["code"], ()) for s in t["stocks"]) if v else 0
+        # 새 이름은 묶음 종목 과반(최소 2)이 실제로 속한 네이버 테마일 때만 (10/01 시험: 비만치료제 5종목을
+        # 삼천당제약 기사 하나 보고 «바이오시밀러»로 바꾸려 했다 → 1/5만 속함 → 막음)
+        if v and v["name"] != t["name"] and n_in >= max(2, (len(t["stocks"]) + 1) // 2) and v["name"] not in used:
+            used.discard(t["name"])
+            used.add(v["name"])
+            t["renamed_from"] = t["name"]
+            t["name"] = v["name"]
+    return themes
+
+
 def review(d, ng, titles, names, cache, fresh):
     """d 날짜의 뉴스 테마 후보 ng {kw: codes}에서 검토로 떨어진 것을 뺀 dict를 돌려준다.
     titles {code: [제목]}, names {code: 이름}, cache = news_review.json 내용(제자리 갱신).

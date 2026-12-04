@@ -305,6 +305,9 @@ async function render(m){
     '<div class="rules" id="rules">칸 글자: 큰 글자 = 그날 1등 테마(주도 기준을 못 넘은 날은 흐린 색) · 괄호 = 그 테마 거래대금 1위. 테마 없는 «개별 장세» 날은 그날 최고 상승 종목. 날짜를 누르면 주도주·이유 기사·넥장·그날 온도가 나옵니다'+
     "<br>급등 기준: 정규장 +"+r.chg+"% 이상 · 거래대금 "+r.val+"억 이상. 테마 순위 = 거래대금 점수 합("+(r.unit||200)+"억=1점, 10배마다 +1점). "+
     "주도 테마 = 급등 "+r.lead_min+"종목 이상 또는 점수 "+(r.lead_score||4)+"점 이상인 상위 3개. 테마 이름은 네이버 테마 키워드 기준"+
+    "(대형주 일부는 업종 사전으로 고정, 주도 테마 이름은 그날 기사로 한 번 더 확인)"+
+    "<br>이유 기사: 그 회사 이름으로 나온 «오른 이야기» 기사만 붙입니다. 맞는 기사가 없으면 빈칸"+
+    "<br>⚡ 장중 큰돈 = 고가 +15% 이상 & 거래대금 1,500억 이상(종가가 밀려 급등 목록 밖이어도 그날 상세에 표시)"+
     (IDX.backfill_until ? "<br>"+fmtD(IDX.backfill_until)+"까지는 소급 기록(테마 구성은 2026-10 기준이라 근사치, 넥장 없음)" : "")+
     "<br>평일 16시 30분(본장), 20시 40분(넥장) 무렵 자동 갱신</div>";
   $("#rulesb").onclick = ()=> $("#rules").classList.toggle("open");
@@ -339,7 +342,8 @@ function stockRow(s, tn){
   const kw = (s.kw||[]).map(k=>'<span class="kw">'+esc(k)+'</span>').join("");
   const tg = s.tag==="king" ? '<span class="tg" title="테마 전체가 같이 오른 날(확산 70%↑)의 거래대금 1위">👑</span>'
            : s.tag==="solo" ? '<span class="tg" title="테마는 안 따라왔는데 혼자 튄 대장(확산 70% 미만)">⚠</span>' : '';
-  return '<div class="st"><div class="st1"><div><span class="sn">'+esc(s.n)+'</span>'+tg+(s.co?'<span class="co">동반</span>':'')+
+  const bg = s.big!=null ? '<span class="tg" title="장중 큰돈: 고가 '+pct(s.big,1)+' · 거래대금 1,500억↑ (고가 +15% & 1,500억 기준)">⚡</span>' : '';
+  return '<div class="st"><div class="st1"><div><span class="sn">'+esc(s.n)+'</span>'+tg+bg+(s.co?'<span class="co">동반</span>':'')+
     '<span class="vv'+(s.val>=1000?' big':'')+'">'+(s.val>=1000?'🔥':'')+won(s.val)+'</span>'+
     '</div><div class="pr">'+pr+'</div></div>'+why+(kw?'<div>'+kw+'</div>':'')+'</div>';
 }
@@ -352,6 +356,11 @@ function openDay(day){
     h += '<div class="temp">🌡 그날 온도 <b>'+T[t.lv]+'</b> · 상한가 '+t.lim+' · 15%↑ '+t.p15+' · 4%↑ '+t.up+'종목</div>'; }
   h += '<p class="summ">'+esc(day.summary)+'</p>';
   h += '<div class="meta">KRX 정규장 급등 '+day.n+'종목 분석'+(day.src==="backfill"?'<span class="tag">소급</span>':'')+'</div>';
+  if (day.spk && day.spk.length){
+    h += '<div class="sec">⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,500억↑</div>' + day.spk.map(x=>
+      '<div class="why"><b style="color:var(--ink)">'+esc(x.n)+'</b> 고가<span class="u">'+pct(x.hi,1)+'</span> → 종가 <span class="'+(x.chg>=0?"u":"d")+'">'+pct(x.chg,1)+'</span> · '+won(x.val)+
+      (x.in?'':' <span class="co" style="white-space:nowrap">급등 목록 밖</span>')+'</div>').join("");
+  }
   h += ipoHtml(day.d);
   h += '<div class="sec">본장 테마</div>';
   day.themes.forEach((t,i)=>{
@@ -453,7 +462,8 @@ async function openStats(){
   let S; try{ S = await fetch("data/stats.json?t="+Date.now()).then(r=>r.json()); }catch(e){ return; }
   const nm = {base:"기준선 · 아무 종목 아무 날", lead1:"주도 1일차 종목", lead2:"주도 2일째+ 종목", other:"비교군 · 주도 아닌 급등주",
               king:"👑 찐 대장 · 확산 높은 테마의 거래대금 1위", solo:"⚠ 혼자 튐 · 확산 낮은 테마의 거래대금 1위",
-              fol_hi:"추종 · 확산 높은 테마", fol_lo:"추종 · 확산 낮은 테마"};
+              fol_hi:"추종 · 확산 높은 테마", fol_lo:"추종 · 확산 낮은 테마",
+              big:"⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,500억↑ (급등 목록 안 종목)"};
   const f = k => k.slice(0,4)+"."+k.slice(4,6)+"."+k.slice(6);
   let h = '<div class="sh"><h2>주도 이후 성과</h2><button class="x" id="xb">닫기</button></div>';
   h += '<p class="summ" style="margin-top:8px">급등한 다음 날 <b>시가</b>에 샀다면 N거래일 뒤 종가까지 <b>지수보다</b> 얼마나 더(덜) 올랐나. 큰 숫자는 날짜별 평균의 평균, 옆의 %p는 <b>기준선</b>과의 차이.</p>';
@@ -474,6 +484,7 @@ async function openStats(){
   sec("비교선", ["base"]);
   sec("주도 며칠째인가", ["lead1","lead2","other"]);
   sec("찐 주도주 필터 · 테마 확산도 70% 기준", ["king","solo","fol_hi","fol_lo"]);
+  sec("큰돈 몰린 급등주", ["big"]);
   h += '<div class="disc">기간 '+f(S.from)+'~'+f(S.to)+' · 매일 자동 갱신. 표본이 작고 한 시장 국면뿐이라 예비 숫자입니다. 수수료·세금·체결 미끄러짐은 빠져 있습니다.</div>';
   $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; document.body.style.overflow="hidden";
   $("#xb").onclick = closeDay;
