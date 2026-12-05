@@ -176,6 +176,20 @@ h1 span{color:var(--muted)}
 .bhint{font-size:12.5px;color:var(--muted)}
 .bdt{color:var(--muted);font-size:12px;font-weight:600}
 .bgo{margin-top:8px;width:100%;font-size:13px;padding:6px 10px}
+.bnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 2px}
+.bnb{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:999px;width:38px;height:38px;font:inherit;font-size:22px;line-height:1;cursor:pointer;flex:none}
+.bnb[disabled]{opacity:.25;cursor:default}
+.bper{text-align:center;min-width:0}
+.bper b{display:block;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.bper small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.bper a{color:var(--navy);font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.bgw{touch-action:pan-y}
+.bhint2{font-size:11.5px;color:var(--dim);margin-top:2px}
+.bin-l{animation:binl .22s ease-out} .bin-r{animation:binr .22s ease-out}
+@keyframes binl{from{transform:translateX(-36px);opacity:.15}to{transform:none;opacity:1}}
+@keyframes binr{from{transform:translateX(36px);opacity:.15}to{transform:none;opacity:1}}
+.bnudge{animation:bnud .3s}
+@keyframes bnud{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 /* 종목 검색 «그 뒤 성적» */
 .pf{margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px;color:var(--ink);line-height:1.5}
 .pfh{font-size:12.5px;color:var(--muted)}
@@ -475,13 +489,56 @@ async function openKings(m){
   document.querySelectorAll(".kpill").forEach(p=>p.onclick=()=>openKings(p.dataset.m));
   document.querySelectorAll(".st[data-d]").forEach(c=>c.onclick=()=>{ const day=md.days.find(x=>x.d===c.dataset.d); if (day) openDay(day); });
 }
-// ⚡ 장중 큰돈 최근 2주 = A안 «종목 × 날짜 점판»(2026-12-05 사용자 14005). 창을 열 때마다 가장 최근 10거래일을 잘라 씀
+// ⚡ 장중 큰돈 = A안 «종목 × 날짜 점판»(2026-12-05 사용자 14005) + 2주씩 넘기기(12/05 14015).
+// 오른쪽으로 밀거나 ‹ = 지난 10거래일, 왼쪽으로 밀거나 › = 최근 쪽. 창의 끝은 늘 «최근에서 10의 배수»라 날마다 새 날이 붙고 맨 옛날이 빠진다.
 // 줄 = 종목(등장 횟수 → 최근 등장 → 거래대금 합 순), 칸 = 거래일. 점: 채움 = 종가까지 급등 기준 지킴(in), 빈 동그라미 = 밀림, 크기 = 거래대금
 const BIG_DAYS = 10;
+let BIG = null;                      // {all: 날짜순 day, loaded: 뒤에서 읽은 달 수, end: 보이는 창 끝(미포함), S: stats}
+async function bigLoad(n){           // 뒤에서 n개 달을 읽어 all을 다시 만들고, 앞에 새로 붙은 날 수를 돌려준다
+  const got = await Promise.all(IDX.months.slice(-n).map(month));
+  const all = got.filter(Boolean).flatMap(m=>m.days).sort((a,b)=>a.d.localeCompare(b.d));
+  const added = all.length - BIG.all.length;
+  BIG.all = all; BIG.loaded = n;
+  return added;
+}
 async function openBig(){
-  const ms = await Promise.all(IDX.months.slice(-3).map(month));
-  const days = ms.filter(Boolean).flatMap(m=>m.days).sort((a,b)=>a.d.localeCompare(b.d)).slice(-BIG_DAYS);
+  BIG = {all: [], loaded: 0, end: 0, S: null};
+  await bigLoad(Math.min(2, IDX.months.length));
+  BIG.end = BIG.all.length;
+  try{ BIG.S = await fetch("data/stats.json?v="+encodeURIComponent(IDX.updated)).then(r=>r.json()); }catch(e){}
+  drawBig(0);
+}
+let bigBusy = false;
+async function bigMove(dir){         // dir −1 = 지난 2주, +1 = 최근 쪽, 0 = 맨 최근으로
+  if (!BIG || bigBusy || !$("#sheet .bg")) return;
+  bigBusy = true;
+  try{
+    let end = BIG.end;
+    if (dir === 0) end = BIG.all.length;
+    else if (dir > 0) end = Math.min(BIG.all.length, end + BIG_DAYS);
+    else {
+      end -= BIG_DAYS;
+      while (end - BIG_DAYS < 0 && BIG.loaded < IDX.months.length){   // 앞 달이 더 필요하면 읽는다(앞에 붙은 만큼 위치가 밀림)
+        const add = await bigLoad(BIG.loaded + 1); end += add; BIG.end += add;
+      }
+    }
+    if (end <= 0 || end === BIG.end){ bigNudge(dir); return; }
+    BIG.end = end;
+    drawBig(dir);
+  } finally { bigBusy = false; }
+}
+function bigNudge(dir){              // 더 갈 곳이 없을 때 살짝 흔들고 기간 줄 아래 글자로 알림
+  const w = $("#bgw"); if (w){ w.classList.remove("bnudge", "bin-l", "bin-r"); void w.offsetWidth; w.classList.add("bnudge"); }
+  const sm = $(".bper small"); if (!sm) return;
+  const keep = sm.innerHTML;
+  sm.textContent = dir < 0 ? "가장 처음 기록입니다" : "가장 최근 구간입니다";
+  setTimeout(()=>{ if (sm.isConnected){ sm.innerHTML = keep; if ($("#blatest")) $("#blatest").onclick = ()=>bigMove(0); } }, 1400);
+}
+function drawBig(dir){
+  const days = BIG.all.slice(Math.max(0, BIG.end - BIG_DAYS), BIG.end);
   if (!days.length) return;
+  const k = Math.round((BIG.all.length - BIG.end) / BIG_DAYS);      // 0 = 최근 구간
+  const atFirst = BIG.end - BIG_DAYS <= 0 && BIG.loaded >= IDX.months.length;
   const rows = days.flatMap(day=>(day.spk||[]).map(x=>({day, x})));
   const by = {}; rows.forEach(r=> (by[r.x.n]=by[r.x.n]||[]).push(r));
   const last = n => by[n].reduce((a,r)=>r.day.d>a?r.day.d:a, "");
@@ -491,9 +548,16 @@ async function openBig(){
   const wdOf = k => new Date(+k.slice(0,4), +k.slice(4,6)-1, +k.slice(6)).getDay();
   const sz = v => Math.round(8 + Math.min(10, Math.sqrt(Math.max(0, v-1500)/40)));
   const wk = (i, k) => i && wdOf(k)===1 ? ' wk' : '';
-  let h = '<div class="sh"><h2>⚡ 장중 큰돈 · 최근 2주</h2><button class="x" id="xb">닫기</button></div>';
-  h += '<p class="summ" style="margin-top:8px">장중 고가 <b>+15%</b> 이상 & 거래대금 <b>1,500억</b> 이상. 최근 '+days.length+'거래일('+md(days[0].d)+'~'+md(days[days.length-1].d)+') <b>'+rows.length+'건 · '+order.length+'종목</b></p>';
-  h += '<div class="bg"><div class="bgh" style="text-align:left">종목</div>'+
+  const y0 = days[0].d.slice(0,4), yN = days[days.length-1].d.slice(0,4), yy = y0 !== String(new Date().getFullYear()) ? y0+'. ' : '';
+  let h = '<div class="sh"><h2>⚡ 장중 큰돈</h2><button class="x" id="xb">닫기</button></div>';
+  h += '<div class="bnav"><button class="bnb" id="bprev" aria-label="지난 2주"'+(atFirst?' disabled':'')+'>‹</button>'+
+       '<div class="bper"><b>'+yy+md(days[0].d)+' ~ '+(yN!==y0?yN+'. ':'')+md(days[days.length-1].d)+'</b>'+
+       '<small>'+(k===0 ? '최근 2주' : (2*k)+'~'+(2*k+2)+'주 전 · <a id="blatest">최근으로</a>')+'</small></div>'+
+       '<button class="bnb" id="bnext" aria-label="최근 쪽"'+(k===0?' disabled':'')+'>›</button></div>';
+  h += '<div class="bgw" id="bgw">';
+  h += '<p class="summ" style="margin:6px 0 0">장중 고가 <b>+15%</b> 이상 & 거래대금 <b>1,500억</b> 이상 · '+days.length+'거래일 <b>'+rows.length+'건 · '+order.length+'종목</b></p>';
+  h += '<div class="bhint2">옆으로 밀면 2주씩 넘어갑니다 (오른쪽 = 지난 2주)</div>';
+  h += '<div class="bg" style="grid-template-columns:104px repeat('+days.length+',minmax(0,1fr)) 22px"><div class="bgh" style="text-align:left">종목</div>'+
        days.map((d,i)=>'<div class="bgh bgd'+wk(i,d.d)+'" data-d="'+d.d+'">'+(+d.d.slice(6))+'<br>'+WD[wdOf(d.d)]+'</div>').join("")+'<div class="bgh">회</div>';
   order.forEach(n=>{
     h += '<div class="bgn" data-n="'+esc(n)+'">'+esc(n)+'</div>';
@@ -503,16 +567,19 @@ async function openBig(){
     });
     h += '<div class="bgk">'+(by[n].length>1?by[n].length:'')+'</div>';
   });
-  if (!order.length) h += '<div class="bgn" style="grid-column:1/-1;color:var(--muted)">최근 '+days.length+'거래일엔 장중 큰돈 종목이 없습니다.</div>';
+  if (!order.length) h += '<div class="bgn" style="grid-column:1/-1;color:var(--muted);cursor:default">이 구간엔 장중 큰돈 종목이 없습니다.</div>';
   h += '</div>';
-  h += '<div class="binfo" id="binfo"><span class="bhint">점을 누르면 고가·종가가 여기 나옵니다</span></div>';
-  let S = null; try{ S = await fetch("data/stats.json?v="+encodeURIComponent(IDX.updated)).then(r=>r.json()); }catch(e){}
-  const g = S && S.groups && S.groups.big && S.groups.big["20"];
+  h += '<div class="binfo" id="binfo"><span class="bhint">점을 누르면 고가·종가가 여기 나옵니다</span></div></div>';
+  const g = BIG.S && BIG.S.groups && BIG.S.groups.big && BIG.S.groups.big["20"];
   h += '<div class="disc"><span style="color:var(--up)">●</span> 종가까지 급등 기준(+'+IDX.rule.chg+'%)을 지킴 · <span style="color:var(--up)">○</span> 종가가 밀림 · 점 크기 = 거래대금. 날짜를 누르면 그날 상세. 가격은 KRX 정규장 기준.'+
        (g ? '<br>참고: 급등 목록에 든 큰돈 종목을 다음 날 시가에 샀다면 20거래일 뒤 지수보다 평균 <b>'+pct(g.mean,1).replace("%","%p")+'</b>, 지수를 이긴 건 '+g.pwin+'%('+g.n.toLocaleString("ko-KR")+'건, 통계 «큰돈 몰린 급등주»).' : '')+'</div>';
   $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; $("#sheet").scrollTop=0;
   document.body.style.overflow="hidden";
+  if (dir) $("#bgw").classList.add(dir < 0 ? "bin-l" : "bin-r");
   $("#xb").onclick = closeDay;
+  $("#bprev").onclick = ()=>bigMove(-1);
+  $("#bnext").onclick = ()=>bigMove(1);
+  if ($("#blatest")) $("#blatest").onclick = ()=>bigMove(0);
   const dayOf = k => days.find(x=>x.d===k);
   const show = (n, k) => {
     const r = by[n].find(z=>z.day.d===k); if (!r) return;
@@ -530,6 +597,21 @@ async function openBig(){
   document.querySelectorAll(".bgn[data-n]").forEach(e=> e.onclick = ()=> show(e.dataset.n, last(e.dataset.n)));
   document.querySelectorAll(".bgd").forEach(e=> e.onclick = ()=>{ const d = dayOf(e.dataset.d); if (d) openDay(d); });
 }
+// 밀기: 점판이 떠 있을 때만. 가로로 50px 넘게, 세로보다 1.5배 넘게 움직였을 때. 손가락이 오른쪽으로 = 지난 2주
+let bigTouch = null;
+$("#sheet").addEventListener("touchstart", e=>{
+  if (!$("#sheet .bg") || e.touches.length !== 1){ bigTouch = null; return; }
+  bigTouch = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+}, {passive: true});
+$("#sheet").addEventListener("touchend", e=>{
+  if (!bigTouch) return;
+  const t = e.changedTouches[0], dx = t.clientX - bigTouch.x, dy = t.clientY - bigTouch.y; bigTouch = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) bigMove(dx > 0 ? -1 : 1);
+}, {passive: true});
+document.addEventListener("keydown", e=>{
+  if (!$("#sheet .bg") || $("#sheet").style.display === "none") return;
+  if (e.key === "ArrowLeft") bigMove(-1); else if (e.key === "ArrowRight") bigMove(1);
+});
 async function openStats(){
   let S; try{ S = await fetch("data/stats.json?t="+Date.now()).then(r=>r.json()); }catch(e){ return; }
   const nm = {base:"기준선 · 아무 종목 아무 날", lead1:"주도 1일차 종목", lead2:"주도 2일째+ 종목", other:"비교군 · 주도 아닌 급등주",
