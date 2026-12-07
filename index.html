@@ -172,6 +172,35 @@ h1 span{color:var(--muted)}
 .bdot{display:block;border-radius:50%;background:var(--up);cursor:pointer;flex:none}
 .bdot.o{background:var(--card);border:2px solid var(--up);opacity:.8}
 .bdot.on{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--navy)}
+/* 📒 테마록 (2026-12-07) */
+.tlsort{display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap}
+.tlsort button{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tlsort button.on{background:var(--navy);color:var(--card);border-color:var(--navy)}
+.tlc{border:1px solid var(--line);border-radius:14px;padding:10px 12px 9px;margin:8px 0;cursor:pointer;background:var(--card)}
+.tlc:active{border-color:var(--navy)}
+.tlh{display:flex;align-items:baseline;gap:7px}
+.tlr{font-size:12px;color:var(--muted);min-width:18px}
+.tln{font-size:16px;font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tls{font-size:12px;color:var(--muted);white-space:nowrap}
+.tlnew{font-size:11px;font-weight:800;color:#fff;background:var(--up);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tlm{display:flex;align-items:flex-end;gap:2px;height:22px;margin:7px 0 5px}
+.tlm i{flex:1;background:var(--up);opacity:.7;border-radius:2px 2px 0 0}
+.tlm i.z{background:var(--line);opacity:1}
+.tlm i.lv{background:#f08c00;opacity:1}
+.tlk{font-size:12.5px;line-height:1.5}
+.tlk span{color:var(--muted)}
+.tlbig{display:flex;align-items:flex-end;gap:3px;height:64px;margin:12px 0 2px}
+.tlbig div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10px;color:var(--muted)}
+.tlbig i{display:block;width:100%;background:var(--up);opacity:.7;border-radius:3px 3px 0 0}
+.tlml{display:flex;gap:3px;font-size:10px;color:var(--muted);margin-bottom:8px}
+.tlml span{flex:1;text-align:center}
+.tld{font-size:13px;font-weight:700;color:var(--navy);margin:14px 0 2px;cursor:pointer}
+.tld.lv{color:#f08c00;cursor:default}
+.tle{padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.45}
+.tle b{font-weight:700}
+.tle .m{color:var(--muted);font-size:12.5px}
+.tle .w{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.tg2{font-size:10.5px;border:1px solid var(--line2);border-radius:5px;padding:0 4px;color:var(--muted);margin-left:3px}
 .bdot.lv{background:#f08c00}
 .bdot.lv.o{background:var(--card);border:2px solid #f08c00}
 .bgh.bgl{color:#f08c00;font-weight:800;cursor:default}
@@ -232,7 +261,7 @@ h1 span{color:var(--muted)}
 </head>
 <body>
 <div class="wrap">
-  <div class="bar"><h1 class="brand">주도주 달력</h1><div class="tools"><button class="tb2" id="sbtn">검색</button><button class="tb2" id="kingb" title="찐 대장 모아보기">👑</button><button class="tb2" id="bigb" title="장중 큰돈 최근 2주">⚡</button><button class="tb2" id="statb">통계</button></div></div>
+  <div class="bar"><h1 class="brand">주도주 달력</h1><div class="tools"><button class="tb2" id="sbtn">검색</button><button class="tb2" id="kingb" title="찐 대장 모아보기">👑</button><button class="tb2" id="bigb" title="장중 큰돈 최근 2주">⚡</button><button class="tb2" id="tlb" title="테마록: 장중 큰돈 테마별 장부">📒</button><button class="tb2" id="statb">통계</button></div></div>
   <div class="search" id="sbox" hidden>
     <input id="q" placeholder="테마·종목 검색 (예: 원익IPS, 로봇)" autocomplete="off">
     <div class="sugg" id="sugg"></div>
@@ -362,6 +391,7 @@ function renderMonths(y){
 $("#statb").onclick = openStats;
 $("#kingb").onclick = ()=>openKings(cur);
 $("#bigb").onclick = openBig;
+$("#tlb").onclick = openThemes;
 $("#sbtn").onclick = ()=>{ const b = $("#sbox"); b.hidden = !b.hidden; $("#sbtn").classList.toggle("on", !b.hidden); if (!b.hidden) $("#q").focus(); };
 $("#ymt").onclick = ()=>{ $("#months").hidden = !$("#months").hidden; };
 $("#prevm").onclick = ()=>{ const i = IDX.months.indexOf(cur); if (i > 0) render(IDX.months[i-1]); };
@@ -492,6 +522,98 @@ async function openKings(m){
   $("#xb").onclick = closeDay;
   document.querySelectorAll(".kpill").forEach(p=>p.onclick=()=>openKings(p.dataset.m));
   document.querySelectorAll(".st[data-d]").forEach(c=>c.onclick=()=>{ const day=md.days.find(x=>x.d===c.dataset.d); if (day) openDay(day); });
+}
+// 📒 테마록 (2026-12-07 텔레그램 14172 «장중큰돈 종목들 1년치로 테마록» → 14174 «테마별 묶음 + 최근 뜬 종목이 든 테마에 가산점»)
+// 재료 = data/themelog.json (pipeline/themelog.py, 매일 build 끝에서 다시 만듦). 점수 = 장중 큰돈 1건마다 0.5^(지난 거래일/20)
+// 오늘 장중 값(data/live_big.json, 장중 큰돈 알림 10분마다)이 장부 마지막 날보다 뒤면 오늘 1점씩 더한다(어제까지 점수는 하루치 줄임)
+let TL = null;
+const TL_ETC = "개별 종목";
+async function openThemes(){
+  if (!TL){
+    try{ TL = await fetch("data/themelog.json?v="+encodeURIComponent(IDX.updated)).then(r=>r.json()); }catch(e){ TL = null; }
+    if (!TL) return;
+    TL.sort = "score";
+    try{
+      const L = await fetch("data/live_big.json?t="+Date.now()).then(r=>r.ok ? r.json() : null);
+      if (L && L.d > TL.to && (L.rows||[]).length) tlAddLive(L);
+    }catch(e){}
+  }
+  tlList();
+}
+function tlAddLive(L){
+  TL.live = L;
+  const f = Math.pow(0.5, 1/TL.half), mo = L.d.slice(0,4)+"-"+L.d.slice(4,6);
+  if (!TL.months.includes(mo)){ TL.months.push(mo); TL.themes.forEach(t=>t.mon.push(0)); }
+  const mi = TL.months.indexOf(mo), by = {};
+  TL.themes.forEach(t=>{ t.score *= f; by[t.name] = t; });
+  L.rows.forEach(x=>{
+    const nm = TL.stock_theme[x.c] || TL_ETC;
+    let t = by[nm];
+    if (!t){ t = by[nm] = {name:nm, score:0, n:0, stocks_n:0, n5:0, n20:0, first:L.d, last:L.d, days_n:0, top:[], mon:TL.months.map(()=>0), ev:[]}; TL.themes.push(t); }
+    t.score += 1; t.n += 1; t.n5 += 1; t.n20 += 1; t.mon[mi] += 1; t.last = L.d; t.liveN = (t.liveN||0) + 1;
+    if (!t.ev.length || t.ev[0][0] !== L.d) t.days_n += 1;
+    t.ev.unshift([L.d, x.c, x.n, x.hi, x.chg, x.val, x.chg >= IDX.rule.chg ? 1 : 0, "live", ""]);
+    const k = t.top.find(z=>z[1]===x.c); if (k) k[2] += 1; else t.top.push([x.n, x.c, 1]);
+    t.top.sort((a,b)=>b[2]-a[2]);
+    t.stocks_n = new Set(t.ev.map(e=>e[1])).size;
+  });
+}
+const tlMd = k => (+k.slice(4,6))+'/'+(+k.slice(6));
+const tlWd = k => WD[new Date(+k.slice(0,4), +k.slice(4,6)-1, +k.slice(6)).getDay()];
+function tlShow(h){
+  $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; $("#sheet").scrollTop=0;
+  document.body.style.overflow="hidden";
+}
+function tlList(){
+  const etcLast = (a,b)=>(a.name===TL_ETC)-(b.name===TL_ETC);
+  const T = TL.themes.slice().sort(TL.sort==="score" ? (a,b)=>etcLast(a,b) || b.score-a.score || b.n-a.n
+                                                     : (a,b)=>etcLast(a,b) || b.n-a.n || b.score-a.score);
+  const L = TL.live, ev = TL.events + (L ? L.rows.length : 0), nd = TL.days + (L ? 1 : 0);
+  let h = '<div class="sh"><h2>📒 테마록</h2><button class="x" id="xb">닫기</button></div>';
+  h += '<p class="summ" style="margin:6px 0 0">장중 큰돈(고가 <b>+15%</b> & 거래대금 <b>1,500억</b>) '+tlMd(TL.from)+' ~ '+tlMd(L ? L.d : TL.to)+' · '+nd+'거래일 <b>'+ev.toLocaleString("ko-KR")+'건 · 테마 '+T.length+'개</b></p>';
+  h += '<div class="tlsort"><button data-s="score" class="'+(TL.sort==="score"?"on":"")+'">최근 가중 점수순</button><button data-s="n" class="'+(TL.sort==="n"?"on":"")+'">전체 횟수순</button></div>';
+  T.forEach((t,i)=>{
+    const m = Math.max(1, ...t.mon), li = TL.months.length - 1;
+    h += '<div class="tlc" data-t="'+esc(t.name)+'"><div class="tlh"><span class="tlr">'+(i+1)+'</span><span class="tln">'+esc(t.name)+'</span>'+
+         (t.n5 ? '<span class="tlnew">최근 5일 '+t.n5+'</span>' : '')+'<span class="tls">'+t.score.toFixed(1)+'점 · '+t.n+'건</span></div>'+
+         '<div class="tlm">'+t.mon.map((v,j)=>'<i class="'+(v ? (j===li && t.liveN ? 'lv' : '') : 'z')+'" style="height:'+(v ? Math.max(3, Math.round(22*v/m)) : 1)+'px"></i>').join("")+'</div>'+
+         '<div class="tlk">'+t.top.slice(0,3).map(x=>esc(x[0])+' <span>'+x[2]+'</span>').join(' · ')+' <span>· '+t.stocks_n+'종목 · 마지막 '+tlMd(t.last)+'</span></div></div>';
+  });
+  h += '<div class="disc">점수 = 장중 큰돈 1건마다 1점, 오래될수록 줄어요('+TL.half+'거래일마다 절반). 최근에 뜬 종목이 든 테마가 위로 와요. 막대 = 월별 횟수('+TL.months[0].slice(2).replace("-",".")+' ~ '+TL.months[TL.months.length-1].slice(2).replace("-",".")+').'+
+       '<br>테마 이름은 그날 달력 이름이에요. 종가가 밀려 급등 목록 밖이었거나 개별로 묶인 건은 같은 종목의 다른 날 테마('+TL.filled.same+'건)·네이버 테마('+TL.filled.naver+'건)로 채웠어요(상세에 «추정»).'+
+       (L ? '<br><span style="color:#f08c00">●</span> 오늘('+tlMd(L.d)+')은 장중 큰돈 알림 <b>'+esc(L.asof)+'</b> 기준'+(L.final ? '(마감 잠정)' : '')+'. 16:30쯤 달력이 확정되면 그 값으로 바뀌어요.' : '')+'</div>';
+  tlShow(h);
+  $("#xb").onclick = closeDay;
+  document.querySelectorAll(".tlsort button").forEach(b=>b.onclick=()=>{ TL.sort = b.dataset.s; tlList(); });
+  document.querySelectorAll(".tlc").forEach(c=>c.onclick=()=>tlTheme(c.dataset.t));
+}
+function tlTheme(name){
+  const t = TL.themes.find(x=>x.name===name); if (!t) return;
+  const m = Math.max(1, ...t.mon);
+  let h = '<div class="sh"><h2>'+esc(t.name)+'</h2><div style="display:flex;gap:6px"><button class="x" id="tlback">‹ 목록</button><button class="x" id="xb">닫기</button></div></div>';
+  h += '<p class="summ" style="margin:6px 0 0"><b>'+t.n+'건</b> · '+t.stocks_n+'종목 · '+t.days_n+'거래일 · 점수 <b>'+t.score.toFixed(1)+'</b>'+(t.n20 ? ' · 최근 20일 '+t.n20+'건' : '')+' · '+tlMd(t.first)+' ~ '+tlMd(t.last)+'</p>';
+  h += '<div class="tlbig">'+t.mon.map(v=>'<div>'+(v||'')+'<i style="height:'+(v ? Math.max(3, Math.round(46*v/m)) : 0)+'px"></i></div>').join("")+'</div>';
+  h += '<div class="tlml">'+TL.months.map(x=>'<span>'+(+x.slice(5))+'월</span>').join("")+'</div>';
+  h += '<div class="tlk">'+t.top.map(x=>esc(x[0])+' <span>'+x[2]+'</span>').join(' · ')+'</div>';
+  let cur = "";
+  t.ev.forEach(e=>{
+    const [d, c, n, hi, chg, val, inn, src, why] = e, live = src === "live";
+    if (d !== cur){
+      cur = d;
+      h += live ? '<div class="tld lv">'+tlMd(d)+' ('+tlWd(d)+') 장중 '+esc(TL.live.asof)+'</div>'
+                : '<div class="tld" data-d="'+d+'">'+tlMd(d)+' ('+tlWd(d)+') 그날 상세 ›</div>';
+    }
+    h += '<div class="tle"><b>'+esc(n)+'</b> <span class="m">고가 '+pct(hi,1)+' · '+(live && !TL.live.final ? '지금 ' : '종가 ')+pct(chg,1)+(inn ? '' : ' (밀림)')+' · '+won(val)+'</span>'+
+         (src === "same" || src === "naver" ? '<span class="tg2" title="'+(src==="same" ? "같은 종목의 다른 날 테마" : "종목의 네이버 테마")+'로 채움">추정</span>' : '')+
+         (why ? '<span class="w">'+esc(why)+'</span>' : '')+'</div>';
+  });
+  tlShow(h);
+  $("#xb").onclick = closeDay;
+  $("#tlback").onclick = tlList;
+  document.querySelectorAll(".tld[data-d]").forEach(x=>x.onclick=async()=>{
+    const d = x.dataset.d, md = await month(d.slice(0,4)+"-"+d.slice(4,6));
+    const day = md && md.days.find(z=>z.d===d); if (day) openDay(day);
+  });
 }
 // ⚡ 장중 큰돈 = A안 «종목 × 날짜 점판»(2026-12-05 사용자 14005) + 2주씩 넘기기(12/05 14015).
 // 오른쪽으로 밀거나 ‹ = 지난 10거래일, 왼쪽으로 밀거나 › = 최근 쪽. 창의 끝은 늘 «최근에서 10의 배수»라 날마다 새 날이 붙고 맨 옛날이 빠진다.
@@ -735,6 +857,7 @@ document.addEventListener("click", e=>{ if (!e.target.closest(".search")) $("#su
   if (location.hash==="#stats") openStats();
   if (location.hash==="#kings") openKings(cur);
   if (location.hash==="#big") openBig();
+  if (location.hash==="#themes") openThemes();
 })();
 </script>
 </body>

@@ -912,6 +912,12 @@ def build():
             notify_admin("🔎 <b>테마 달력</b> 뉴스 테마 검토\n" + "\n".join(html.escape(m) for m in msg))
     stats(stat_rows, days)
     perf(months, days)
+    try:                                       # 📒 테마록 (2026-12-07 텔레그램 14172·14174): 방금 쓴 월 파일로 data/themelog.json
+        import themelog
+        tj = themelog.build_themelog()
+        print("테마록", tj and len(tj["themes"]), "테마", tj and tj["events"], "건")
+    except Exception as e:  # noqa: BLE001
+        print("테마록 실패", type(e).__name__, e)
 
 
 # ── 가격 캐시·성과 통계 (2026-10-07 시제품 → 본편) ─────────────────────
