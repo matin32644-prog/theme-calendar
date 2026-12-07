@@ -172,6 +172,10 @@ h1 span{color:var(--muted)}
 .bdot{display:block;border-radius:50%;background:var(--up);cursor:pointer;flex:none}
 .bdot.o{background:var(--card);border:2px solid var(--up);opacity:.8}
 .bdot.on{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--navy)}
+.bdot.lv{background:#f08c00}
+.bdot.lv.o{background:var(--card);border:2px solid #f08c00}
+.bgh.bgl{color:#f08c00;font-weight:800;cursor:default}
+.bgc.bgl{background:rgba(240,140,0,.07)}
 .binfo{position:sticky;bottom:0;margin:12px -4px 0;background:var(--chip);border-radius:12px;padding:11px 12px;min-height:46px;box-shadow:0 -6px 14px rgba(0,0,0,.06)}
 .bhint{font-size:12.5px;color:var(--muted)}
 .bdt{color:var(--muted);font-size:12px;font-weight:600}
@@ -497,12 +501,16 @@ let BIG = null;                      // {all: 날짜순 day, loaded: 뒤에서 �
 async function bigLoad(n){           // 뒤에서 n개 달을 읽어 all을 다시 만들고, 앞에 새로 붙은 날 수를 돌려준다
   const got = await Promise.all(IDX.months.slice(-n).map(month));
   const all = got.filter(Boolean).flatMap(m=>m.days).sort((a,b)=>a.d.localeCompare(b.d));
+  const L = BIG.live;                // 장중 큰돈 알림이 10분마다 올리는 오늘 값(data/live_big.json). 달력 확정(16:30) 전까지만
+  if (L && L.d && (!all.length || L.d > all[all.length-1].d))
+    all.push({d: L.d, live: L, themes: [], spk: (L.rows||[]).map(x=>Object.assign({}, x, {in: x.chg >= IDX.rule.chg}))});
   const added = all.length - BIG.all.length;
   BIG.all = all; BIG.loaded = n;
   return added;
 }
 async function openBig(){
-  BIG = {all: [], loaded: 0, end: 0, S: null};
+  BIG = {all: [], loaded: 0, end: 0, S: null, live: null};
+  try{ BIG.live = await fetch("data/live_big.json?t="+Date.now()).then(r=>r.ok ? r.json() : null); }catch(e){}
   await bigLoad(Math.min(2, IDX.months.length));
   BIG.end = BIG.all.length;
   try{ BIG.S = await fetch("data/stats.json?v="+encodeURIComponent(IDX.updated)).then(r=>r.json()); }catch(e){}
@@ -558,12 +566,13 @@ function drawBig(dir){
   h += '<p class="summ" style="margin:6px 0 0">장중 고가 <b>+15%</b> 이상 & 거래대금 <b>1,500억</b> 이상 · '+days.length+'거래일 <b>'+rows.length+'건 · '+order.length+'종목</b></p>';
   h += '<div class="bhint2">옆으로 밀면 2주씩 넘어갑니다 (오른쪽 = 지난 2주)</div>';
   h += '<div class="bg" style="grid-template-columns:104px repeat('+days.length+',minmax(0,1fr)) 22px"><div class="bgh" style="text-align:left">종목</div>'+
-       days.map((d,i)=>'<div class="bgh bgd'+wk(i,d.d)+'" data-d="'+d.d+'">'+(+d.d.slice(6))+'<br>'+WD[wdOf(d.d)]+'</div>').join("")+'<div class="bgh">회</div>';
+       days.map((d,i)=>d.live ? '<div class="bgh bgl'+wk(i,d.d)+'" title="장중 큰돈 알림 '+esc(d.live.asof)+' 기준">'+(+d.d.slice(6))+'<br>'+(d.live.final?'잠정':'장중')+'</div>'
+                              : '<div class="bgh bgd'+wk(i,d.d)+'" data-d="'+d.d+'">'+(+d.d.slice(6))+'<br>'+WD[wdOf(d.d)]+'</div>').join("")+'<div class="bgh">회</div>';
   order.forEach(n=>{
     h += '<div class="bgn" data-n="'+esc(n)+'">'+esc(n)+'</div>';
     days.forEach((d,i)=>{
       const r = by[n].find(z=>z.day.d===d.d), s = r ? sz(r.x.val) : 0;
-      h += '<div class="bgc'+wk(i,d.d)+'">'+(r?'<span class="bdot'+(r.x.in?'':' o')+'" data-n="'+esc(n)+'" data-d="'+d.d+'" style="width:'+s+'px;height:'+s+'px"></span>':'')+'</div>';
+      h += '<div class="bgc'+wk(i,d.d)+(d.live?' bgl':'')+'">'+(r?'<span class="bdot'+(r.x.in?'':' o')+(d.live?' lv':'')+'" data-n="'+esc(n)+'" data-d="'+d.d+'" style="width:'+s+'px;height:'+s+'px"></span>':'')+'</div>';
     });
     h += '<div class="bgk">'+(by[n].length>1?by[n].length:'')+'</div>';
   });
@@ -571,7 +580,9 @@ function drawBig(dir){
   h += '</div>';
   h += '<div class="binfo" id="binfo"><span class="bhint">점을 누르면 고가·종가가 여기 나옵니다</span></div></div>';
   const g = BIG.S && BIG.S.groups && BIG.S.groups.big && BIG.S.groups.big["20"];
+  const LV = days.find(d=>d.live);
   h += '<div class="disc"><span style="color:var(--up)">●</span> 종가까지 급등 기준(+'+IDX.rule.chg+'%)을 지킴 · <span style="color:var(--up)">○</span> 종가가 밀림 · 점 크기 = 거래대금. 날짜를 누르면 그날 상세. 가격은 KRX 정규장 기준.'+
+       (LV ? '<br><span style="color:#f08c00">●</span> 오늘 칸 = 장중 큰돈 알림 <b>'+esc(LV.live.asof)+'</b> 기준'+(LV.live.final?'(마감 잠정)':'(10분마다 갱신, 채움 = 지금 가격이 +'+IDX.rule.chg+'% 위)')+'. 16:30쯤 달력이 확정되면 빨간 점으로 바뀝니다.' : '')+
        (g ? '<br>참고: 급등 목록에 든 큰돈 종목을 다음 날 시가에 샀다면 20거래일 뒤 지수보다 평균 <b>'+pct(g.mean,1).replace("%","%p")+'</b>, 지수를 이긴 건 '+g.pwin+'%('+g.n.toLocaleString("ko-KR")+'건, 통계 «큰돈 몰린 급등주»).' : '')+'</div>';
   $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; $("#sheet").scrollTop=0;
   document.body.style.overflow="hidden";
@@ -585,11 +596,13 @@ function drawBig(dir){
     const r = by[n].find(z=>z.day.d===k); if (!r) return;
     const x = r.x; let t = null, s = null;
     if (x.in) r.day.themes.some(tt=>{ const f = tt.stocks.find(z=>z.c===x.c); if (f){ t=tt; s=f; } return !!f; });
-    const sub = x.in ? [t && !t.etc ? '<b style="color:var(--lead)">'+esc(t.name)+'</b>' : '', s && s.why ? esc(s.why) : ''].filter(Boolean).join(' · ') : '종가가 밀려 급등 목록 밖';
+    const lv = r.day.live;
+    const sub = lv ? '장중 큰돈 알림 '+esc(lv.asof)+' 기준'+(lv.final?' · 마감 잠정(16:30쯤 확정)':' · 10분마다 갱신')
+              : x.in ? [t && !t.etc ? '<b style="color:var(--lead)">'+esc(t.name)+'</b>' : '', s && s.why ? esc(s.why) : ''].filter(Boolean).join(' · ') : '종가가 밀려 급등 목록 밖';
     $("#binfo").innerHTML = '<div class="st1"><div><span class="sn">'+esc(n)+'</span> <small class="bdt">'+md(k)+' ('+WD[wdOf(k)]+')</small><span class="vv big">'+won(x.val)+'</span></div>'+
-      '<div class="pr"><span class="k">고가</span><span class="u">'+pct(x.hi,1)+'</span><br><span class="k">종가</span><span class="'+(x.chg>=0?"u":"d")+'">'+pct(x.chg,1)+'</span></div></div>'+
-      (sub ? '<div class="why">'+sub+'</div>' : '')+'<button class="x bgo" data-d="'+k+'">그날 상세 ›</button>';
-    $("#binfo .bgo").onclick = ()=>{ const d = dayOf(k); if (d) openDay(d); };
+      '<div class="pr"><span class="k">고가</span><span class="u">'+pct(x.hi,1)+'</span><br><span class="k">'+(lv && !lv.final ? '지금' : '종가')+'</span><span class="'+(x.chg>=0?"u":"d")+'">'+pct(x.chg,1)+'</span></div></div>'+
+      (sub ? '<div class="why">'+sub+'</div>' : '')+(lv ? '' : '<button class="x bgo" data-d="'+k+'">그날 상세 ›</button>');
+    if ($("#binfo .bgo")) $("#binfo .bgo").onclick = ()=>{ const d = dayOf(k); if (d) openDay(d); };
     document.querySelectorAll(".bdot.on,.bgn.on").forEach(e=>e.classList.remove("on"));
     document.querySelectorAll('.bdot[data-n="'+CSS.escape(n)+'"][data-d="'+k+'"],.bgn[data-n="'+CSS.escape(n)+'"]').forEach(e=>e.classList.add("on"));
   };
