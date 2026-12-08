@@ -160,6 +160,54 @@ h1 span{color:var(--muted)}
 .why a{text-decoration:none;color:var(--muted)} .why a:hover{text-decoration:underline}
 .src a{display:block;font-size:13px;color:var(--muted);margin:5px 0;line-height:1.45}
 .disc{font-size:12px;color:var(--muted);margin-top:16px;line-height:1.6}
+/* 실시간 테마 지도 (2026-12-08 donsan 벤치마킹 1번): live 브랜치 live_theme.json, 장중 2분마다 */
+.tb2.lvb{position:relative}
+.tb2.lvb.on::after{content:"";position:absolute;top:3px;right:4px;width:7px;height:7px;border-radius:50%;background:#e8590c}
+.cell .big.lv,.cell .kg.lv{color:#d9480f}
+.lsub{font-size:13px;color:var(--muted);margin:2px 0 10px}
+.lbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:6px 0 6px;background:var(--chip)}
+.lbar i{display:block;height:100%}
+.lleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.lleg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.lc{border:1px solid var(--line);border-left:4px solid var(--tc);border-radius:10px;padding:10px 12px;margin-top:9px;background:var(--card)}
+.lch{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lch .nm{font-size:16px;font-weight:800}
+.lch .nm.l{color:var(--lead)}
+.lch .mv{font-size:13px;color:var(--muted);white-space:nowrap;text-align:right}
+.lch .mv b{color:var(--ink)}
+.lsp{display:block;margin-top:4px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;font-size:14px;padding:5px 0;border-top:1px dashed var(--line)}
+.lrow .r{font-weight:700;color:var(--up);white-space:nowrap;text-align:right}
+.lrow .a{color:var(--muted);white-space:nowrap;text-align:right;font-size:13px}
+.lrow em{font-style:normal;font-size:11.5px;color:#d9480f;margin-left:5px}
+.lhist{list-style:none;margin:0;padding:0}
+.lhist li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.lhist time{font-weight:800}
+.lk{display:inline-block;font-size:11.5px;border:1px solid var(--line2);border-radius:999px;padding:0 6px;margin-right:5px}
+.lk.top{border-color:var(--gold);color:var(--gold)}
+.lk.up{border-color:var(--lead);color:var(--lead)}
+.lnav{display:flex;align-items:center;gap:8px;margin:0 0 4px}
+.lnav .x{padding:5px 12px;font-size:15px;line-height:1}
+.lnav .x:disabled{opacity:.3;cursor:default}
+.lnav .ld{flex:1;text-align:center;font-weight:800;font-size:15.5px}
+.lnav .ld small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);margin-top:2px}
+.lrw{margin:12px 0 4px;padding:10px 12px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.lrw .lt{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted)}
+.lrw .lt b{color:var(--ink);font-size:15px}
+.lrw input[type=range]{width:100%;margin:8px 0 0;accent-color:#e8590c}
+.lrw .ax{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.lrk{list-style:none;margin:8px 0 0;padding:0}
+.lrk li{display:grid;grid-template-columns:1.3em minmax(0,1fr) auto;gap:2px 8px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+.lrk .i{font-weight:800;color:var(--muted)}
+.lrk .s{grid-column:2 / 4;font-size:12.5px;color:var(--muted)}
+.lrk .v{white-space:nowrap;text-align:right;font-weight:700}
+.lrk b.l{color:var(--lead)}
+.lhist li.fut{opacity:.28}
+.lday{display:block;width:100%;margin:10px 0 0;text-align:left;font-size:14px}
+.lday small{color:var(--muted);margin-left:4px}
+.ltag{background:var(--chip);border-radius:10px;padding:10px 12px;margin-top:14px;font-size:13px;line-height:1.6}
+.ltag b.n{color:var(--lead)}
+
 .why .u{color:var(--up);font-weight:700} .why .d{color:var(--down);font-weight:700}
 .bg{display:grid;grid-template-columns:104px repeat(10,minmax(0,1fr)) 22px;align-items:stretch;margin-top:10px}
 .bgh{font-size:10.5px;color:var(--muted);text-align:center;padding:0 0 5px;border-bottom:1px solid var(--line);line-height:1.35}
@@ -261,7 +309,7 @@ h1 span{color:var(--muted)}
 </head>
 <body>
 <div class="wrap">
-  <div class="bar"><h1 class="brand">주도주 달력</h1><div class="tools"><button class="tb2" id="sbtn">검색</button><button class="tb2" id="kingb" title="찐 대장 모아보기">👑</button><button class="tb2" id="bigb" title="장중 큰돈 최근 2주">⚡</button><button class="tb2" id="tlb" title="테마록: 장중 큰돈 테마별 장부">📒</button><button class="tb2" id="statb">통계</button></div></div>
+  <div class="bar"><h1 class="brand">주도주 달력</h1><div class="tools"><button class="tb2" id="sbtn">검색</button><button class="tb2" id="kingb" title="찐 대장 모아보기">👑</button><button class="tb2" id="bigb" title="장중 큰돈 최근 2주">⚡</button><button class="tb2" id="tlb" title="테마록: 장중 큰돈 테마별 장부">📒</button><button class="tb2 lvb" id="liveb" title="실시간 테마 지도 (장중 2분마다)">실시간</button><button class="tb2" id="statb">통계</button></div></div>
   <div class="search" id="sbox" hidden>
     <input id="q" placeholder="테마·종목 검색 (예: 원익IPS, 로봇)" autocomplete="off">
     <div class="sugg" id="sugg"></div>
@@ -348,6 +396,10 @@ async function render(m){
         const c = cellOf(day), dim = c.lead ? "" : " dim";
         inner += '<div class="big'+dim+'">'+esc(c.big)+'</div>';
         if (c.king) inner += '<div class="kg'+dim+'">('+esc(c.king)+')</div>';
+      } else if (k===today && LIVE && LIVE.d===k){            // 실시간 테마 지도: 달력 확정(16:30) 전 오늘 칸
+        const lt = LIVE.themes.filter(t=>!t.etc)[0];
+        inner += '<div class="big lv">'+esc(lt ? (SHORT[lt.name]||lt.name) : "개별 장세")+'</div><div class="kg lv">(실시간 '+esc(LIVE.t)+')</div>';
+        cls = cls.replace(" empty","");
       } else if (k < lastData && k < today && !out && !IPO[k]){
         inner += '<div class="hol">휴장</div>';
       }
@@ -360,7 +412,7 @@ async function render(m){
   $("#cal").innerHTML = h;
   fitCells();
   document.querySelectorAll(".cell[data-d]").forEach(c=>{
-    const k=c.dataset.d; if (map[k]) c.onclick=()=>openDay(map[k]); else if (IPO[k]) c.onclick=()=>openIpo(k);
+    const k=c.dataset.d; if (map[k]) c.onclick=()=>openDay(map[k]); else if (k===today && LIVE && LIVE.d===k) c.onclick=()=>openLive(); else if (IPO[k]) c.onclick=()=>openIpo(k);
   });
   const n = Object.keys(map).filter(k=>k.startsWith(m.replace("-",""))).length;
   const r = IDX.rule;
@@ -420,6 +472,7 @@ function openDay(day){
   if (day.temp){ const T=["차가움","서늘","보통","따뜻","뜨거움"], t=day.temp;
     h += '<div class="temp">🌡 그날 온도 <b>'+T[t.lv]+'</b> · 상한가 '+t.lim+' · 15%↑ '+t.p15+' · 4%↑ '+t.up+'종목</div>'; }
   h += '<p class="summ">'+esc(day.summary)+'</p>';
+  if (lvHas(day.d)) h += '<button class="x lday" data-lv="'+day.d+'">⏪ 그날 장중 흐름<small>실시간 테마 지도 기록 · 10분 되감기</small></button>';
   h += '<div class="meta">KRX 정규장 급등 '+day.n+'종목 분석'+(day.src==="backfill"?'<span class="tag">소급</span>':'')+'</div>';
   if (day.spk && day.spk.length){
     h += '<div class="sec">⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,500억↑</div>' + day.spk.map(x=>
@@ -463,6 +516,7 @@ function openDay(day){
   $("#xb").onclick = closeDay;
   document.querySelectorAll(".thh").forEach(x=>x.onclick=()=>x.parentElement.classList.toggle("open"));
   document.querySelectorAll(".restb").forEach(b=>b.onclick=()=>{ b.previousElementSibling.style.display="block"; b.remove(); });
+  const lv = document.querySelector(".lday[data-lv]"); if (lv) lv.onclick = ()=>openLive(lv.dataset.lv);
 }
 function ipoHtml(k){
   const xs = IPO[k]; if (!xs) return "";
@@ -778,8 +832,124 @@ async function openStats(){
   $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; document.body.style.overflow="hidden";
   $("#xb").onclick = closeDay;
 }
+
+// ── 실시간 테마 지도 (2026-12-08 donsan 벤치마킹 1번, 텔레그램 14313) ──
+// 자료 = live 브랜치 live_theme.json (PC live_theme.py, 평일 09:02~15:30 2분마다 키움 거래대금 상위 300 → 달력과 같은 분류).
+// GitHub API(바로 반영, IP당 시간 60번)를 먼저, 안 되면 raw(최대 5분 늦음)
+// 지난 날(12/08 텔레그램 14323): live 브랜치 days.json(목록) + days/YYYYMMDD.json(그날 판 + 10분 되감기 frames). 지난 날은 바뀌지 않아 raw 먼저
+let LIVE = null, LIVE_T = null, LV_IDX = null, LV_CUR = null;
+const LV_COL = ["#2f6fd6","#13a383","#7c5ce0","#d39a12","#0ea5c6","#c94fb0","#5fa316","#e57a23"];
+const LV_EX = ["#e03131","#64748b","#f08c00","#a855f7","#0f766e","#be185d"];
+const LV_REPO = "matin32644-prog/theme-calendar";
+const LV_SRC = {kiwoom:"키움 거래대금 상위 300(KRX 정규장)",
+  "donsan-kis":"donsan 공개 1분 자료(한투 거래대금 상위 60 + 상승 상위 30)를 우리 규칙으로 다시 돌림",
+  "donsan-kw":"donsan 공개 5분 자료(키움 거래대금 상위 60 + 상승 상위 30)를 우리 규칙으로 다시 돌림",
+  replay:"donsan 공개 1분 자료로 다시 돌린 시험판"};
+async function lvGet(path, apiFirst){
+  const api = "https://api.github.com/repos/"+LV_REPO+"/contents/"+path+"?ref=live";
+  const raw = "https://raw.githubusercontent.com/"+LV_REPO+"/live/"+path+"?t="+Date.now();
+  for (const u of (apiFirst ? [api, raw] : [raw, api])){
+    try{ const r = await fetch(u, u===api ? {headers:{Accept:"application/vnd.github.raw"}, cache:"no-store"} : {cache:"no-store"}); if (r.ok) return await r.json(); }catch(e){}
+  }
+  return null;
+}
+async function liveData(){ return lvGet("live_theme.json", true); }
+async function liveIdx(){ if (!LV_IDX) LV_IDX = await lvGet("days.json"); return LV_IDX || []; }
+function lvHas(d){ return (LIVE && LIVE.d===d) || (LV_IDX||[]).some(x=>x.d===d); }
+function liveOn(){ const n=new Date(), hm=n.getHours()*100+n.getMinutes(), w=n.getDay(); return w>=1 && w<=5 && hm>=900 && hm<=1532; }
+function spark(arr, col){
+  if (!arr || arr.length<2) return "";
+  const W=120, H=24, mx=Math.max(...arr.map(a=>a[1]),1);
+  const pts = arr.map((a,i)=>(i/(arr.length-1)*W).toFixed(1)+","+(H-2-(a[1]/mx)*(H-4)).toFixed(1)).join(" ");
+  return '<svg class="lsp" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+pts+'"/></svg>';
+}
+function lvMap(list, colOf){             // list = [{n, v, k, l, e}] → 돈 막대 + 범례
+  const tot = list.reduce((a,t)=>a+t.v,0) || 1, th = list.filter(t=>!t.e).slice(0,8), etc = list.find(t=>t.e);
+  return '<div class="lbar">'+th.map(t=>'<i style="width:'+(t.v/tot*100).toFixed(2)+'%;background:'+colOf(t.n)+'" title="'+esc(t.n)+'"></i>').join("")+'</div>'+
+    '<div class="lleg">'+th.map(t=>'<span><b style="background:'+colOf(t.n)+'"></b>'+esc(t.n)+' '+Math.round(t.v/tot*100)+'%</span>').join("")+
+    (etc?'<span><b style="background:var(--line2)"></b>개별 '+Math.round(etc.v/tot*100)+'%</span>':'')+'</div>';
+}
+async function openLive(d){
+  clearTimeout(LIVE_T);
+  const wantLive = !d || (LIVE && d===LIVE.d);
+  const [L] = await Promise.all([wantLive ? liveData() : null, liveIdx()]);
+  if (L) LIVE = L;
+  let P = null;                                     // 오늘 수집판(kiwoom)이 아니면 보관본(되감기 칸 있음)을 먼저
+  if (wantLive && LIVE && (LIVE.src==="kiwoom" || !(LV_IDX||[]).some(x=>x.d===LIVE.d))) P = LIVE;
+  else P = await lvGet("days/"+(d || (LIVE && LIVE.d))+".json") || (wantLive ? LIVE : null);
+  LV_CUR = P ? P.d : null;
+  const dates = [...new Set([...(LV_IDX||[]).map(x=>x.d), ...(LIVE?[LIVE.d]:[])])].sort();
+  let h = '<div class="sh"><h2>실시간 테마 지도</h2><button class="x" id="xb">닫기</button></div>';
+  let FR = [], finalMap = [], colOf = null;
+  if (!P){
+    h += '<p class="summ">'+(d ? (+d.slice(4,6))+'/'+(+d.slice(6))+' 기록을 못 받았습니다.' : '실시간 자료를 아직 못 받았습니다. 평일 09:02부터 2분마다 올라옵니다.')+'</p>';
+  } else {
+    const i = dates.indexOf(P.d), prev = i>0 ? dates[i-1] : null, next = i>=0 && i<dates.length-1 ? dates[i+1] : null;
+    const dt = new Date(+P.d.slice(0,4), +P.d.slice(4,6)-1, +P.d.slice(6)), isToday = P.d===ymd(new Date());
+    const fin = P.t >= "15:30", now = isToday && P.src==="kiwoom";
+    h += '<div class="lnav"><button class="x" id="lvp"'+(prev?' data-d="'+prev+'"':' disabled')+' aria-label="전 거래일">◀</button>'+
+         '<div class="ld">'+(dt.getMonth()+1)+'/'+dt.getDate()+' ('+WD[dt.getDay()]+')<small>'+
+         (now ? (fin ? '오늘 · 장 마감' : '오늘 · 2분마다 갱신') : '기록 '+esc(P.from||"09:00")+'~'+esc(P.t))+'</small></div>'+
+         '<button class="x" id="lvn"'+(next?' data-d="'+next+'"':' disabled')+' aria-label="다음 거래일">▶</button></div>';
+    h += '<div class="lsub">'+esc(P.t)+' 기준 · 달력과 같은 기준(정규장 +7% · 거래대금 200억↑)'+(now && fin ? ' · 16:30 달력 확정 때 뉴스 테마가 붙습니다' : '')+'</div>';
+    const th = P.themes.filter(t=>!t.etc), etc = P.themes.find(t=>t.etc);
+    const COL = {}; th.slice(0,8).forEach((t,k)=>COL[t.name]=LV_COL[k]);
+    let ex = 0; colOf = n => COL[n] || (COL[n] = LV_EX[ex++ % LV_EX.length]);
+    finalMap = th.map(t=>({n:t.name, v:t.val, k:t.stocks.length, l:t.lead?1:0})).concat(etc?[{n:"", v:etc.val, k:etc.stocks.length, e:1}]:[]);
+    h += '<div id="lmap">'+lvMap(finalMap, colOf)+'</div>';
+    FR = P.frames || [];
+    if (FR.length >= 2) h += '<div class="lrw"><div class="lt"><span>⏪ 되감기 · 끌면 그 시각 판</span><b id="lrwt">'+esc(P.t)+'</b></div>'+
+         '<input type="range" id="lrws" min="0" max="'+FR.length+'" value="'+FR.length+'" aria-label="되감기 시각">'+
+         '<div class="ax"><span>'+esc(FR[0].t)+'</span><span>'+esc(P.t)+'</span></div><ul class="lrk" id="lrwk" hidden></ul></div>';
+    th.forEach((t,k)=>{
+      const col = k<8 ? colOf(t.name) : "var(--line2)";
+      h += '<div class="lc" style="--tc:'+col+'"><div class="lch"><span class="nm'+(t.lead?' l':'')+'">'+esc(t.name)+'</span><span class="mv"><b>'+won(t.val)+'</b> · '+t.stocks.length+'종목'+
+           (t.inflow>=100?'<br>30분 새 +'+won(t.inflow):'')+'</span></div>'+spark((P.spark||{})[t.name], col)+
+           t.stocks.map(s=>'<div class="lrow"><span><b>'+esc(s.n)+'</b>'+(s.up?'<em>상한 '+esc(s.up)+'</em>':'')+(s.big?'<em>⚡</em>':'')+'</span><span class="r">'+pct(s.chg,1)+'</span><span class="a">'+won(s.val)+'</span></div>').join("")+'</div>';
+    });
+    if (etc) h += '<div class="sec">개별 종목</div><div class="why">'+etc.stocks.slice(0,10).map(s=>esc(s.n)+' <span class="u">'+pct(s.chg,1)+'</span>').join(" · ")+'</div>';
+    if (!th.length && !etc) h += '<p class="summ">아직 기준(+7% · 200억)을 넘긴 종목이 없습니다.</p>';
+    const hist = (P.hist||[]).slice().reverse(), KN = {top:"1위", in:"유입", up:"상한"};
+    h += '<div class="sec">테마 히스토리</div>';
+    h += hist.length ? '<ul class="lhist">'+hist.map(x=>'<li data-t="'+esc(x.t)+'"><time>'+esc(x.t)+'</time><span><span class="lk '+esc(x.k)+'">'+(KN[x.k]||esc(x.k))+'</span>'+esc(x.text)+'</span></li>').join("")+'</ul>'
+                     : '<div class="why">아직 기록이 없습니다. 1위 바뀜 · 30분 새 유입(오전 1,000억 · 오후 500억) · 같은 테마 두 번째 상한가를 남깁니다.</div>';
+    if (!now || fin) h += '<button class="x lday" id="lvcal">📅 그날 확정 달력 보기<small>뉴스 테마 · 대장 · 넥장까지</small></button>';
+    const S = P.stats || {}, f = k => S[k] ? '<b class="n">'+(S[k].mean>0?'+':'')+S[k].mean.toFixed(1)+'%p</b>' : '–';
+    h += '<div class="ltag">📊 쫓으면 평균 어땠나 (달력 기록, 다음 날 시가 매수 → 20일 뒤 지수 대비)<br>'+
+         '주도 테마 첫날 '+f("lead1")+(S.lead1?' (이긴 비율 '+S.lead1.pwin+'%, '+(S.lead1.n||0).toLocaleString()+'건)':'')+
+         ' · ⚡ 장중 큰돈 '+f("big")+' · 👑 찐 대장 '+f("king")+' · ⚠ 혼자 튐 '+f("solo")+' · 아무 종목 '+f("base")+
+         '<br>이 판은 사는 신호가 아니라 그때 돈이 어디로 갔는지 보는 지도입니다.</div>';
+    h += '<div class="disc">자료: '+esc(LV_SRC[P.src]||P.src)+' · '+esc(P.made||"")+' 올림. 장중 카드엔 뉴스 테마와 이름 검토가 없어서 16:30 확정 달력과 이름이 다를 수 있습니다.</div>';
+  }
+  $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; $("#sheet").scrollTop = 0;
+  document.body.style.overflow="hidden";
+  $("#xb").onclick = closeDay;
+  ["#lvp","#lvn"].forEach(id=>{ const b=$(id); if (b && b.dataset.d) b.onclick=()=>openLive(b.dataset.d); });
+  const cb = $("#lvcal");
+  if (cb) cb.onclick = async()=>{ const md = await month(P.d.slice(0,4)+"-"+P.d.slice(4,6)); const day = md && md.days.find(x=>x.d===P.d);
+    if (day) openDay(day); else { cb.disabled = true; cb.firstChild.textContent = "📅 그날 달력은 16:30에 확정됩니다"; } };
+  const sl = $("#lrws");
+  if (sl) sl.oninput = ()=>{
+    const k = +sl.value, last = k>=FR.length, fr = last ? null : FR[k];
+    $("#lrwt").textContent = last ? P.t : fr.t;
+    $("#lmap").innerHTML = lvMap(last ? finalMap : fr.th, colOf);
+    const ul = $("#lrwk"); ul.hidden = last;
+    if (!last){
+      const rk = fr.th.filter(t=>!t.e);
+      ul.innerHTML = rk.length ? rk.map((t,j)=>'<li><span class="i" style="color:'+colOf(t.n)+'">'+(j+1)+'</span><span><b'+(t.l?' class="l"':'')+'>'+esc(t.n)+'</b> · '+t.k+'종목</span><span class="v">'+won(t.v)+'</span>'+
+        '<span class="s">'+(t.s||[]).map(s=>esc(s[0])+' '+pct(s[1],1)).join(" · ")+'</span></li>').join("") : '<li><span></span><span class="s">아직 기준(+7% · 200억)을 넘긴 테마가 없습니다</span></li>';
+    }
+    document.querySelectorAll(".lhist li[data-t]").forEach(li=>li.classList.toggle("fut", !last && li.dataset.t > fr.t));
+  };
+  if (P && P===LIVE && P.src==="kiwoom" && liveOn()) LIVE_T = setTimeout(()=>{
+    const s = $("#lrws");
+    if ($("#sheet").style.display==="block" && $("#sheet").querySelector(".lnav") && LV_CUR===LIVE.d && (!s || +s.value===+s.max)) openLive();
+  }, 120000);
+}
+
 function closeDay(){ $("#sheet").style.display="none"; $("#ov").style.display="none"; document.body.style.overflow=""; }
 $("#ov").onclick = closeDay;
+$("#liveb").onclick = ()=>openLive();
 document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeDay(); });
 
 // 종목 검색의 «그 뒤 성적» (2026-10-14): data/perf.json = {종목명: {c, r: [[날짜, 그날 등락, 표시, 5일, 20일]]}}
@@ -849,6 +1019,8 @@ document.addEventListener("click", e=>{ if (!e.target.closest(".search")) $("#su
 
 (async()=>{
   IDX = await fetch("data/index.json?t="+Date.now()).then(r=>r.json());
+  try{ [LIVE] = await Promise.all([liveData(), liveIdx()]); }catch(e){}
+  if (LIVE && LIVE.d===ymd(new Date()) && liveOn()) $("#liveb").classList.add("on");
   await loadIpo();
   const hd = (location.hash.match(/d=(\d{8})/)||[])[1];       // 공유용 딥링크 #d=20261001
   const hm = hd && hd.slice(0,4)+"-"+hd.slice(4,6);
@@ -858,6 +1030,8 @@ document.addEventListener("click", e=>{ if (!e.target.closest(".search")) $("#su
   if (location.hash==="#kings") openKings(cur);
   if (location.hash==="#big") openBig();
   if (location.hash==="#themes") openThemes();
+  const lvd = (location.hash.match(/^#live=(\d{8})/)||[])[1];
+  if (location.hash==="#live") openLive(); else if (lvd) openLive(lvd);
 })();
 </script>
 </body>
