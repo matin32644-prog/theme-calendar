@@ -45,6 +45,8 @@ LEAD_MIN = 3              # 주도(빨강) 테마 최소 종목 수
 LEAD_SCORE = 4.0         # 또는 거래대금 점수 합이 이 이상이면 2종목이어도 주도 (예: 1.7조+수백억 = MLCC 8/13)
 LEAD_MAX = 3              # 주도 테마 최대 개수
 THEME_MIN = 2             # 테마로 묶는 최소 종목 수
+NEWS_MONEY = 1 / 3        # 뉴스 테마가 맨 앞에 서려면 그날 가장 큰 테마 거래대금의 이 비율 이상 (2026-12-08)
+NEWS_MERGE_X = 3.0        # 뉴스 테마 종목은 이 배수 넘게 큰 그날 네이버 테마의 구성 종목이면 그쪽으로 (2026-12-08)
 WINDOW = 63               # "3개월" = 63거래일
 VALUE_UNIT = 200.0       # 거래대금 가점: 200억=1점, 2,000억=2점, 2조=3점 (2026-10-07 사용자 "수천억~조 단위엔 가점")
 BACKFILL_FROM = "20260102"   # 2026-10-07 사용자 요청으로 7월 → 1월부터 소급
@@ -715,10 +717,47 @@ def classify(stocks, sg, ng=None, fix=None, pin=None):
                        "score": round(sum(weight(x) for x in ss), 2)})
         ids = {x["code"] for x in ss}
         rem = [s for s in rem if s["code"] not in ids]
+    # ③ 뉴스 테마 종목이 그날 훨씬 큰 네이버 테마의 구성 종목이면 그쪽으로 (2026-12-08 donsan 벤치마킹, 텔레그램 14313)
+    #    12/07 «비트코인»(아이씨티케이·엑스게이트 5,428억) → 정보보안(21,704억), 12/08 «사이버»(휴네시온·LG에너지솔루션) → 정보보안·2차전지.
+    #    3배 문턱이라 10/07 페스트처럼 네이버에 없는 재료(같은 날 비슷한 크기 테마뿐)는 그대로 남는다
+    tval = lambda t: sum(x["val"] for x in t["stocks"])
+    hosts = [t for t in themes if not t.get("news") and not t.get("fix")]
+    groups_of = lambda s: (pin[s["code"]],) if s["code"] in pin else sg.get(s["code"], ())
+    for t in [t for t in themes if t.get("news")]:
+        # 종목 전부가 그날 있는 같은 네이버 테마에 속하면 크기와 상관없이 그 테마로 (10/06 «해킹» 5종목 = 보안주 → 정보보안)
+        common = set.intersection(*(set(groups_of(s)) for s in t["stocks"]))
+        hs = [h for h in hosts if h["name"] in common]
+        if hs:
+            max(hs, key=lambda h: (tval(h), h["name"]))["stocks"].extend(t["stocks"])
+            t["stocks"] = []
+            continue
+        v, keep = tval(t), []
+        for s in t["stocks"]:
+            hs = [h for h in hosts if h["name"] in groups_of(s) and tval(h) >= NEWS_MERGE_X * v]
+            if hs:
+                max(hs, key=lambda h: (tval(h), h["name"]))["stocks"].append(s)
+            else:
+                keep.append(s)
+        t["stocks"] = keep
+        if 0 < len(keep) < THEME_MIN:         # 혼자 남으면 뉴스 테마를 풀고 속한 테마(없으면 기타)로
+            for s in keep:
+                hs = [h for h in hosts if h["name"] in groups_of(s)]
+                if hs:
+                    max(hs, key=lambda h: (tval(h), h["name"]))["stocks"].append(s)
+                else:
+                    rem.append(s)
+            t["stocks"] = []
+    themes = [t for t in themes if t["stocks"]]
+    for t in themes:
+        t["stocks"].sort(key=lambda x: -x["chg"])
+        t["score"] = round(sum(weight(x) for x in t["stocks"]), 2)
     # 주도 자격: 뉴스 테마(2종목↑이 같은 키워드 = 그날 실제 재료) 또는 3종목↑ 또는 점수 4↑
+    # 순서: 뉴스 테마는 그날 가장 큰 테마 돈의 NEWS_MONEY(1/3) 이상일 때만 맨 앞 (2종목 뉴스 테마가 돈 4~5배 큰 테마를 앞서던 것, 226일 중 25일)
+    top_val = max((tval(t) for t in themes), default=0)
     for t in themes:
         t["elig"] = bool(t.get("news")) or len(t["stocks"]) >= LEAD_MIN or t.get("score", 0) >= LEAD_SCORE
-    themes.sort(key=lambda t: (t["elig"], bool(t.get("news")), t["score"]), reverse=True)
+        t["front"] = bool(t.get("news")) and tval(t) >= NEWS_MONEY * top_val
+    themes.sort(key=lambda t: (t["elig"], t["front"], t["score"]), reverse=True)
     if rem:
         themes.append({"name": "기타(개별)", "stocks": sorted(rem, key=lambda x: -x["chg"]), "etc": True})
     lead = 0
