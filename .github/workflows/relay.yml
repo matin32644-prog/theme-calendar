@@ -1,0 +1,49 @@
+name: relay
+# 2026-12-08 donsan 벤치마킹(텔레그램 14313): 예약 실행(cron)이 13시간까지 밀려서(12/07 16:30 몫이 다음 날 05:56에 시작)
+# 이어달리기로 정시에 update를 건다. 실행 하나가 다음 목표 시각(평일 16:32 본장 · 20:42 넥장, KST)까지 기다렸다가
+# update.yml을 workflow_dispatch로 부르고(바로 시작됨) 스스로 다음 relay를 건다. 목표가 5시간 40분보다 멀면
+# 그만큼만 기다리고 다음 relay에 넘긴다(작업 한도 6시간). 아래 cron은 사슬이 끊겼을 때 다시 잇는 보조.
+# 휴장일은 update 쪽 daily가 지수 거래일로 알아서 건너뛴다. PC 예비(17:30·21:20)는 그대로.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "5 0 * * 1-5"
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: relay
+  cancel-in-progress: false
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: wait and fire
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          read ACT SECS MODE < <(python3 -c '
+          from datetime import datetime, timedelta, timezone
+          K = timezone(timedelta(hours=9)); now = datetime.now(K)
+          t = None
+          for d in range(8):
+              day = (now + timedelta(days=d)).date()
+              if day.weekday() > 4:
+                  continue
+              for hh, mm, mode in ((16, 32, "close"), (20, 42, "nxt")):
+                  x = datetime(day.year, day.month, day.day, hh, mm, tzinfo=K)
+                  if x > now + timedelta(seconds=60):
+                      t = (x, mode); break
+              if t:
+                  break
+          w = int((t[0] - now).total_seconds())
+          print(*(("hop", 340 * 60, "-") if w > 340 * 60 else ("fire", w, t[1])))
+          ')
+          echo "$(TZ=Asia/Seoul date '+%F %T') KST · $ACT · ${SECS}s 기다림 · $MODE"
+          sleep "$SECS"
+          if [ "$ACT" = "fire" ]; then
+            gh workflow run update.yml -R "$REPO" -f mode="$MODE" && echo "update $MODE 걸음"
+          fi
+          gh workflow run relay.yml -R "$REPO" && echo "다음 relay 걸음"
