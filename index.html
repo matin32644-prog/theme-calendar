@@ -844,7 +844,8 @@ const LV_REPO = "matin32644-prog/theme-calendar";
 const LV_SRC = {kiwoom:"키움 거래대금 상위 300(KRX 정규장)",
   "donsan-kis":"donsan 공개 1분 자료(한투 거래대금 상위 60 + 상승 상위 30)를 우리 규칙으로 다시 돌림",
   "donsan-kw":"donsan 공개 5분 자료(키움 거래대금 상위 60 + 상승 상위 30)를 우리 규칙으로 다시 돌림",
-  replay:"donsan 공개 1분 자료로 다시 돌린 시험판"};
+  replay:"donsan 공개 1분 자료로 다시 돌린 시험판",
+  "kiwoom-10m":"키움 10분봉(KRX 정규장)으로 다시 돌림 · 그날 고가 +6.5% & 180억↑ 후보만 · 달력 급등 종목은 마감 대금을 달력 값에 맞춤 · 시각은 10분 단위"};
 async function lvGet(path, apiFirst){
   const api = "https://api.github.com/repos/"+LV_REPO+"/contents/"+path+"?ref=live";
   const raw = "https://raw.githubusercontent.com/"+LV_REPO+"/live/"+path+"?t="+Date.now();
