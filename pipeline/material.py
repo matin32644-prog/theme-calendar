@@ -181,7 +181,21 @@ def fill(ev, ctx, fetch=True, limit=None):
     elif todo:
         print(f"재료 이름표 빈 건 {len(todo)} (묻지 않음)")
     themes = {e["t"] for e in ev if e.get("t")}
-    return {k: sane(v, themes) for k, v in cache.items()}
+    out = dict(cache)
+    # 자동 검수(2026-12-09 텔레그램 14462, C:/kiwoom/theme_cal/material_check.py, 제미나이가 더 넓은 기사로 다시 판정)
+    # 검수한 Haiku 이름(h)이 지금 이름과 같을 때만: fix → 고친 이름, none → 빈칸. Haiku가 빈칸이던 건도 fix면 채움
+    try:
+        chk = json.loads((RAW / "material_check.json").read_text(encoding="utf-8"))
+    except Exception:
+        chk = {}
+    for k, x in chk.items():
+        if x.get("h", "") != cache.get(k, ""):
+            continue
+        if x.get("v") == "fix" and x.get("m"):
+            out[k] = x["m"]
+        elif x.get("v") == "none":
+            out[k] = ""
+    return {k: sane(v, themes) for k, v in out.items()}
 
 
 def context_from_days(days_iter):
