@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>테마 카드</title>
+<title>재료 카드</title>
 <meta name="description" content="장중 큰돈 종목 테마 외우기 (간격 반복 카드)">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="cards.webmanifest">
 <meta name="theme-color" content="#1f2340">
-<meta name="apple-mobile-web-app-title" content="테마 카드">
+<meta name="apple-mobile-web-app-title" content="재료 카드">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* 2026-12-09 텔레그램 14411 «장중 큰돈 종목 1년치 리스트업 → 테마를 외울 때까지, 앤키 같은 암기 앱»
@@ -152,7 +152,7 @@ details{margin-top:6px} summary{font-size:12px;color:var(--muted);cursor:pointer
 <body>
 <div class="wrap">
   <header class="top">
-    <div><div class="ym" id="sub">⚡ 장중 큰돈 · 테마 외우기</div><h1>🃏 테마 카드</h1></div>
+    <div><div class="ym" id="sub">⚡ 장중 큰돈 · 재료 외우기</div><h1>🃏 재료 카드</h1></div>
     <a class="back" href="./">‹ 달력</a>
   </header>
   <nav class="tabs" id="tabs">
@@ -784,8 +784,8 @@ function renderSet(){
   $("#sets").innerHTML =
     '<div class="sec"><h3>하루 새 카드</h3>' + seg("newPer", [[10, "10장"], [20, "20장"], [30, "30장"], [50, "50장"]]) +
       '<p>종목 ' + nS + '장을 하루 ' + DB.set.newPer + '장씩이면 약 ' + Math.ceil(nS / DB.set.newPer) + '일에 한 바퀴. 복습 카드는 한도 없이 나옵니다.</p></div>' +
-    '<div class="sec"><h3>카드 종류</h3>' + seg("kind", [["stock", "종목 → 테마"], ["theme", "테마 → 종목"], ["both", "둘 다"]]) +
-      '<p>종목 → 테마 ' + nS + '장 · 테마 → 종목 ' + nT + '장(⚡ 3건 이상·2종목 이상 테마). «둘 다»면 테마 카드는 그 테마 종목 2장을 본 바로 뒤에 나옵니다.</p></div>' +
+    '<div class="sec"><h3>카드 종류</h3>' + seg("kind", [["stock", "종목 → 재료"], ["theme", "테마 → 종목"], ["both", "둘 다"]]) +
+      '<p>종목 → 재료 ' + nS + '장(그날 기사가 없어 재료를 못 붙인 종목은 테마로 묻습니다) · 테마 → 종목 ' + nT + '장(⚡ 3건 이상·2종목 이상 테마). «둘 다»면 테마 카드는 그 테마 종목 2장을 본 바로 뒤에 나옵니다.</p></div>' +
     '<div class="sec"><h3>답하는 방식</h3>' + seg("mode", [["step", "단계식"], ["mc", "보기 4개"], ["flip", "떠올리고 뒤집기"], ["type", "주관식(입력)"]]) +
       '<p><b>단계식</b>(기본): 새 카드·배우는 카드는 4지선다, 복습 간격이 ' + STAGE6 + '일을 넘으면 6지선다, ' + STAGE_FLIP + '일을 넘으면 속으로 떠올리고 뒤집기. 보기 단계는 틀리면 자동으로 «다시», 맞히면 어려움·알맞음·쉬움 중에서 고릅니다. 떠올리기 단계는 정답을 보고 네 단추 중에서 스스로 고릅니다(앤키 원래 방식).</p>' +
       '<p><b>주관식(입력)</b>을 고르면 직접 써서 채점받습니다. 띄어쓰기·가운뎃점은 안 봅니다. 한 글자 오타와 이름 일부(예: «양자», «FC-BGA»)도 그 테마 하나에만 걸리면 맞음. 여러 테마에 걸리는 넓은 답(예: «반도체»)은 틀림으로 보고, 억울하면 «내 답도 맞음»을 누르면 됩니다. 테마 → 종목 카드는 쉼표로 여러 종목을 써도 되고 하나만 맞아도 정답입니다.</p></div>' +
