@@ -9,6 +9,9 @@
 일관성 = 같은 이야기에 같은 이름을 쓰게, 최근 45일에 쓴 이름 목록을 함께 보낸다(날짜순으로 묶어 묻는다)
 비용  = Haiku 5.5, 30건 묶음 1회 약 4천 토큰. 1년치(약 1,100건) 처음 채우기 약 40회, 이후 하루 1회
 따로 돌리기: py -X utf8 pipeline/material.py  (빈 건만 묻는다. --dry 는 묻지 않고 개수만)
+★2026-12-09 사용자 14489 «최대한 API 크레딧을 아끼고 agy 한도를 이용하자» → HAIKU_ON = False: Haiku를 더는 부르지 않는다.
+  새 건의 재료는 PC의 material_check.py(제미나이, agy)가 붙인다(Haiku 빈칸 → 검수의 fix로 채움, 평일 17:10·21:40).
+  캐시에 있는 Haiku 이름(1,318건)은 그대로 쓰고 검수 결과가 덮는다. 되살리기: HAIKU_ON = True
 """
 import json
 import re
@@ -21,6 +24,7 @@ CACHE = RAW / "material.json"
 MODEL = "claude-haiku-5-5"
 BATCH = 30
 VOCAB_DAYS = 45
+HAIKU_ON = False          # 12/09 14489: API 크레딧 아끼기, 새 재료는 제미나이 검수기가 붙임
 
 SYSTEM = """너는 한국 주식 '장중 큰돈' 기록의 재료 기록원이다. 장중 고가 +15% 이상, 거래대금 1,500억 이상 들어온 종목 한 건마다
 그날 실제로 오른 이유(재료)를 투자자가 외우기 좋은 짧은 이름으로 붙인다.
@@ -161,7 +165,9 @@ def fill(ev, ctx, fetch=True, limit=None):
         todo.append({"k": k, "d": e["d"], "n": e["n"], "chg": e["chg"], "t": e["t"], "own": own, "ctx": others})
     if limit:
         todo = todo[:limit]
-    if todo and fetch:
+    if todo and fetch and not HAIKU_ON:
+        print(f"재료 이름표 빈 건 {len(todo)} (Haiku 끔 → 제미나이 검수기가 채움)")
+    elif todo and fetch:
         asked = 0
         for i in range(0, len(todo), BATCH):
             part = todo[i:i + BATCH]
