@@ -90,6 +90,18 @@ details{margin-top:6px} summary{font-size:12px;color:var(--muted);cursor:pointer
 .opts button.ng{border-color:var(--again);background:var(--ngbg)}
 .opts button:disabled{cursor:default}
 .opts .skip{border-style:dashed;color:var(--muted);font-size:14px;text-align:center}
+.opts.six{grid-template-columns:1fr 1fr}
+.opts.six button{font-size:15px;padding:12px 11px;word-break:keep-all}
+.opts.six .skip{grid-column:1/-1}
+.typ{margin-top:auto;padding-top:16px}
+.typ input{width:100%;padding:14px;border:1.5px solid var(--line2);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:18px;font-weight:800;outline:none;text-align:center}
+.typ input:focus{border-color:var(--navy)}
+.tybtn{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:8px}
+.tybtn .btn{margin:0;font-size:15px}
+.tybtn .skip{border:1.5px dashed var(--line2);background:none;color:var(--muted);border-radius:12px;font-weight:800;font-size:14px;cursor:pointer}
+.verdict{margin-top:16px;padding:11px 13px;border-radius:12px;font-size:15px;line-height:1.55}
+.verdict.ok{background:var(--okbg)} .verdict.ng{background:var(--ngbg)}
+.verdict small{color:var(--muted);font-size:12px}
 .foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin:6px 2px 0;min-height:22px}
 .lnk{border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 0}
 .lnk:disabled{opacity:.35;cursor:default}
@@ -183,7 +195,10 @@ let DB = load();
 function fill(j){
   j = j && typeof j === "object" ? j : {};
   j.v = 1; j.cards = j.cards || {}; j.log = j.log || {}; j.extra = j.extra || {};
-  j.set = Object.assign({newPer: 20, order: "count", kind: "stock", quiz: false}, j.set || {});
+  const old = j.set || {};
+  j.set = Object.assign({newPer: 20, order: "count", kind: "stock"}, old);
+  if (!j.set.mode) j.set.mode = old.quiz === true ? "mc" : "step";      // 12/09 14419: 단계식(4지 → 6지 → 주관식)이 기본
+  delete j.set.quiz;
   j.prio = j.prio || null;
   return j;
 }
@@ -348,10 +363,27 @@ function pick(q){
 }
 
 /* ---------- 공부 화면 ---------- */
-let CUR = null, FLIP = false, QZ = null, UNDO = null, LASTQ = null;
+let CUR = null, FLIP = false, QZ = null, TY = null, MD = null, UNDO = null, LASTQ = null;
+const STAGE6 = 3, STAGE_TYPE = 15;                   // 단계식: 복습 간격 3일부터 6지선다, 15일부터 주관식
+function modeFor(c){
+  const m = DB.set.mode;
+  if (m === "mc") return {t: "mc", n: 4};
+  if (m === "type") return {t: "type"};
+  if (m === "flip") return {t: "flip"};
+  const st = DB.cards[c.id];
+  if (!st || st.s !== 2 || st.ivl < STAGE6) return {t: "mc", n: 4};
+  if (st.ivl < STAGE_TYPE) return {t: "mc", n: 6};
+  return {t: "type"};
+}
+const modeLabel = m => !m ? "" : m.t === "mc" ? m.n + "지선다" : m.t === "type" ? "주관식" : "";
+function prepare(){
+  QZ = null; TY = null; FLIP = false; MD = CUR ? modeFor(CUR) : null;
+  if (!CUR) return;
+  if (MD.t === "mc") QZ = makeQuiz(CUR, MD.n);
+  else if (MD.t === "type") TY = {val: "", res: null, over: false};
+}
 function next(){
-  LASTQ = queue(); CUR = pick(LASTQ); FLIP = false; QZ = null;
-  if (CUR && DB.set.quiz) QZ = makeQuiz(CUR);
+  LASTQ = queue(); CUR = pick(LASTQ); prepare();
   renderStudy();
 }
 function counts(q){
@@ -369,14 +401,17 @@ function stLabel(c){
          '<span class="st" style="color:var(--good)">복습 · ' + DB.cards[c.id].ivl + '일 간격</span>';
 }
 function front(c){
+  const mine = c === CUR && MD, ml = mine ? modeLabel(MD) : "";
+  const right = '<span>' + stLabel(c) + (ml ? '<span class="st" style="color:var(--muted)"> · ' + ml + '</span>' : "") + '</span>';
   if (c.k === "s"){
     const s = c.s;
-    return '<div class="q"><span>이 종목은 어느 테마?</span>' + stLabel(c) + '</div><div class="big">' + esc(s.n) + '</div>' +
+    return '<div class="q"><span>이 종목은 어느 테마?</span>' + right + '</div><div class="big">' + esc(s.n) + '</div>' +
       '<div class="meta">⚡ 장중 큰돈 <b>' + s.cnt + '회</b> · ' + (s.cnt > 1 ? md(s.first) + ' ~ ' + md(s.last) : md(s.last)) + '</div>';
   }
   const t = c.th;
-  return '<div class="q"><span>이 테마의 장중 큰돈 대표주는?</span>' + stLabel(c) + '</div><div class="big"><span class="tp lg" style="--h:' + hue(t.name) + '">' + esc(t.name) + '</span></div>' +
-    '<div class="meta">⚡ ' + t.n + '건 · ' + t.mem.length + '종목 · 마지막 ' + md(t.last) + '<br>' + (DB.set.quiz ? "" : "3개 이상 떠올린 뒤 정답을 보세요") + '</div>';
+  const hint = !mine ? "" : MD.t === "flip" ? "3개 이상 떠올린 뒤 정답을 보세요" : MD.t === "type" ? "아는 종목을 쉼표로 여러 개 써도 됩니다" : "";
+  return '<div class="q"><span>이 테마의 장중 큰돈 대표주는?</span>' + right + '</div><div class="big"><span class="tp lg" style="--h:' + hue(t.name) + '">' + esc(t.name) + '</span></div>' +
+    '<div class="meta">⚡ ' + t.n + '건 · ' + t.mem.length + '종목 · 마지막 ' + md(t.last) + (hint ? '<br>' + hint : "") + '</div>';
 }
 function monStrip(arr, h){
   const mx = Math.max(1, ...arr);
@@ -418,17 +453,97 @@ function back(c){
     '<div class="lab">언제 떴나 (월별)</div>' + monStrip(t.mon, h) + '</div>';
 }
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function makeQuiz(c){
+function makeQuiz(c, n){
+  n = n || 4;
   if (c.k === "s"){
     const own = new Set(Object.keys(c.s.tc));
     const pool = THEMES.filter(t => t.n >= 5 && !own.has(t.name)).map(t => t.name);
-    return {opts: shuffle([c.s.main, ...shuffle(pool).slice(0, 3)]), ok: o => own.has(o), pick: null};
+    return {opts: shuffle([c.s.main, ...shuffle(pool).slice(0, n - 1)]), ok: o => own.has(o), pick: null};
   }
   const t = c.th, mem = new Set(t.mem.map(s => s.c));
   const right = t.mem[Math.floor(Math.random() * Math.min(3, t.mem.length))];
   const pool = Object.values(STOCKS).filter(s => s.cnt >= 3 && !mem.has(s.c) && s.main !== ETC);
-  const opts = shuffle([right, ...shuffle(pool).slice(0, 3)]);
+  const opts = shuffle([right, ...shuffle(pool).slice(0, n - 1)]);
   return {opts: opts.map(s => s.n), codes: opts.map(s => s.c), ok: o => opts.some(s => s.n === o && mem.has(s.c)), pick: null};
+}
+
+/* ---------- 주관식 채점: 띄어쓰기·가운뎃점·대소문자 무시, 한 글자 오타 허용, 테마 이름 일부도 그 테마 하나에만 걸리면 정답 ---------- */
+const norm = s => String(s || "").toLowerCase().replace(/[\s·・‧\-\/().,_'"]/g, "");
+const ALIAS = {"이차전지": "2차전지", "원자력": "원전", "스페이스엑스": "스페이스X", "방위산업": "방산", "보안": "정보보안",
+  "양자컴퓨터": "양자암호·양자컴퓨팅", "전력기기": "전력설비", "반도체소부장": "반도체 재료·부품", "우주": "우주항공"};
+function lev(a, b){
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  let prev = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++){
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function judgeTheme(input, s){
+  let v = norm(input);
+  if (!v) return {ok: false, note: ""};
+  if (ALIAS[v]) v = norm(ALIAS[v]);
+  const own = Object.keys(s.tc).filter(k => k !== ETC);
+  const mainNote = t => t === s.main ? "" : "맞음. 주 테마는 «" + s.main + "»";
+  for (const t of own) if (norm(t) === v) return {ok: true, note: mainNote(t)};
+  for (const t of own){ const n = norm(t); if (n.length >= 3 && lev(v, n) <= 1) return {ok: true, note: "오타 봐줌: «" + t + "»" + (t === s.main ? "" : ", 주 테마는 «" + s.main + "»")}; }
+  if (v.length >= 2){
+    const part = THEMES.filter(t => { const n = norm(t.name); return n.includes(v) || v.includes(n); });
+    const mineP = part.filter(t => s.tc[t.name]);
+    if (mineP.length && part.length === mineP.length) return {ok: true, note: "정확한 이름: «" + mineP[0].name + "»"};
+    if (mineP.length) return {ok: false, note: "너무 넓음: «" + input.trim() + "»" + eunNeun(input.trim()) + " " + part.slice(0, 3).map(t => t.name).join("·") + (part.length > 3 ? " 등 " + part.length + "개" : "") + " 테마에 걸립니다"};
+  }
+  const other = THEMES.find(t => norm(t.name) === v);
+  return {ok: false, note: other ? "«" + other.name + "»" + eunNeun(other.name) + " 이 종목의 테마가 아닙니다" : ""};
+}
+function eunNeun(w){                                  // 받침 있으면 «은», 없으면 «는» (숫자 끝은 읽는 소리로)
+  const ch = String(w).slice(-1), c = ch.charCodeAt(0);
+  if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 ? "은" : "는";
+  if (/[013678]/.test(ch)) return "은";
+  return "는";
+}
+function findStock(part, pool){
+  const p = norm(part);
+  if (!p) return null;
+  let hit = pool.find(s => norm(s.n) === p);
+  if (hit) return hit;
+  if (p.length >= 3){ hit = pool.find(s => lev(norm(s.n), p) <= 1); if (hit) return hit; }
+  if (p.length >= 2){ const c = pool.filter(s => norm(s.n).startsWith(p)); if (c.length === 1) return c[0]; }
+  return null;
+}
+function judgeStocks(input, th){
+  const parts = String(input || "").split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+  if (!parts.length) return {ok: false, note: ""};
+  const hit = [], miss = [], all = Object.values(STOCKS);
+  for (const p of parts){
+    const s = findStock(p, th.mem);
+    if (s){ if (!hit.includes(s)) hit.push(s); continue; }
+    const o = findStock(p, all);
+    miss.push(o ? o.n + "(주 테마 " + o.main + ")" : p);
+  }
+  const note = (hit.length ? "맞힌 종목: " + hit.map(s => s.n).join(", ") : "") + (miss.length ? (hit.length ? " · " : "") + "이 테마 아님: " + miss.join(", ") : "");
+  return {ok: hit.length > 0, note};
+}
+function submitType(skip){
+  if (!TY || TY.res) return;
+  const el = $("#tyin"), v = skip ? "" : (el ? el.value : "");
+  TY.val = v; TY.res = CUR.k === "s" ? judgeTheme(v, CUR.s) : judgeStocks(v, CUR.th);
+  if (el) el.blur();
+  FLIP = true; renderStudy();
+}
+function verdictHtml(){
+  const r = TY.res, ok = r.ok || TY.over;
+  if (!TY.val.trim()) return '<div class="verdict ng">❌ 모르겠음</div>';
+  if (ok) return '<div class="verdict ok">✅ <b>' + esc(TY.val) + '</b>' + (TY.over ? ' <small>(내 답도 맞음으로 처리)</small>' : r.note ? '<br><small>' + esc(r.note) + '</small>' : "") + '</div>';
+  return '<div class="verdict ng">❌ 내 답 <b>' + esc(TY.val) + '</b>' + (r.note ? '<br><small>' + esc(r.note) + '</small>' : "") +
+    '<br><button class="lnk" id="tyover" style="font-weight:800;color:var(--ink)">내 답도 맞음 ›</button></div>';
+}
+function isWrong(){
+  if (QZ) return QZ.pick != null && (QZ.pick < 0 || !QZ.ok(QZ.opts[QZ.pick]));
+  if (TY) return !!TY.res && !TY.res.ok && !TY.over;
+  return false;
 }
 function renderStudy(){
   const q = LASTQ || queue(); counts(q);
@@ -436,18 +551,22 @@ function renderStudy(){
   if (!CUR){ stage.innerHTML = doneHtml(q); bindDone(); return; }
   let h = '<div class="card" id="cardel">' + front(CUR);
   if (QZ){
-    h += '<div class="opts">' + QZ.opts.map((o, i) => {
+    h += '<div class="opts' + (QZ.opts.length > 4 ? " six" : "") + '">' + QZ.opts.map((o, i) => {
       let cls = "";
       if (QZ.pick != null){ if (QZ.ok(o)) cls = "ok"; else if (QZ.pick === i) cls = "ng"; }
       return '<button data-o="' + i + '" class="' + cls + '"' + (QZ.pick != null ? " disabled" : "") + '>' + esc(o) + '</button>';
     }).join("") + (QZ.pick == null ? '<button class="skip" data-o="-1">모르겠음</button>' : "") + '</div>';
+  } else if (TY){
+    if (!TY.res) h += '<div class="typ"><input id="tyin" placeholder="' + (CUR.k === "s" ? "테마 이름 입력" : "종목 이름 입력") + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">' +
+      '<div class="tybtn"><button class="skip" id="tyno">모르겠음</button><button class="btn" id="tyok">확인</button></div></div>';
+    else h += verdictHtml();
   } else if (!FLIP) h += '<button class="tap" id="flip">정답 보기 <small>(탭 · 스페이스)</small></button>';
   if (FLIP) h += back(CUR);
   h += '</div>';
   if (FLIP){
     const st = DB.cards[CUR.id], now = Date.now();
-    const wrong = QZ && QZ.pick != null && (QZ.pick < 0 || !QZ.ok(QZ.opts[QZ.pick]));
-    const gs = wrong ? [1] : QZ ? [2, 3, 4] : [1, 2, 3, 4];
+    const wrong = isWrong();
+    const gs = wrong ? [1] : (QZ || TY) ? [2, 3, 4] : [1, 2, 3, 4];
     const nm = {1: "다시", 2: "어려움", 3: "알맞음", 4: "쉬움"};
     h += '<div class="grades ' + (gs.length === 1 ? "one" : gs.length === 3 ? "three" : "") + '">' +
       gs.map(g => '<button class="g' + g + '" data-g="' + g + '"><small>' + fmtLbl(st, g, now) + '</small>' + (wrong ? "틀림 · 다시" : nm[g]) + '</button>').join("") + '</div>';
@@ -459,7 +578,15 @@ function renderStudy(){
   stage.querySelectorAll("[data-g]").forEach(b => b.onclick = () => grade(+b.dataset.g));
   bindChips(stage);
   $("#undo").onclick = undo;
-  if (!FLIP && !QZ) $("#cardel").onclick = e => { if (e.target.closest("a, button:not(#flip)")) return; FLIP = true; renderStudy(); };
+  if (TY && !TY.res){
+    const inp = $("#tyin");
+    inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); submitType(); } };
+    $("#tyok").onclick = () => submitType();
+    $("#tyno").onclick = () => submitType(true);
+    setTimeout(() => { try { inp.focus({preventScroll: true}); } catch (e) {} }, 30);
+  }
+  const ov = $("#tyover"); if (ov) ov.onclick = () => { TY.over = true; renderStudy(); };
+  if (!FLIP && !QZ && !TY) $("#cardel").onclick = e => { if (e.target.closest("a, button:not(#flip)")) return; FLIP = true; renderStudy(); };
 }
 function bindChips(root){
   root.querySelectorAll("[data-s]").forEach(b => b.onclick = e => { e.stopPropagation(); peek("s:" + b.dataset.s); });
@@ -481,8 +608,7 @@ function undo(){
   if (!UNDO) return;
   if (UNDO.prev) DB.cards[UNDO.id] = UNDO.prev; else delete DB.cards[UNDO.id];
   DB.log[UNDO.today] = UNDO.log; save();
-  LASTQ = queue(); CUR = BYID[UNDO.id]; FLIP = false; QZ = null;
-  if (CUR && DB.set.quiz) QZ = makeQuiz(CUR);
+  LASTQ = queue(); CUR = BYID[UNDO.id]; prepare();
   UNDO = null; renderStudy();
 }
 function streak(){
@@ -588,8 +714,9 @@ function renderSet(){
       '<p>종목 ' + nS + '장을 하루 ' + DB.set.newPer + '장씩이면 약 ' + Math.ceil(nS / DB.set.newPer) + '일에 한 바퀴. 복습 카드는 한도 없이 나옵니다.</p></div>' +
     '<div class="sec"><h3>카드 종류</h3>' + seg("kind", [["stock", "종목 → 테마"], ["theme", "테마 → 종목"], ["both", "둘 다"]]) +
       '<p>종목 → 테마 ' + nS + '장 · 테마 → 종목 ' + nT + '장(⚡ 3건 이상·2종목 이상 테마). «둘 다»면 테마 카드는 그 테마 종목 2장을 본 바로 뒤에 나옵니다.</p></div>' +
-    '<div class="sec"><h3>답하는 방식</h3>' + seg("quiz", [["false", "떠올리고 뒤집기"], ["true", "보기 4개 고르기"]]) +
-      '<p>떠올리기가 기억에는 더 셉니다(앤키 방식). 보기 4개는 틀리면 자동으로 «다시», 맞히면 어려움·알맞음·쉬움 중에서 고릅니다.</p></div>' +
+    '<div class="sec"><h3>답하는 방식</h3>' + seg("mode", [["step", "단계식"], ["mc", "보기 4개"], ["type", "주관식"], ["flip", "떠올리고 뒤집기"]]) +
+      '<p><b>단계식</b>(기본): 새 카드·배우는 카드는 4지선다, 복습 간격이 ' + STAGE6 + '일을 넘으면 6지선다, ' + STAGE_TYPE + '일을 넘으면 직접 입력. 틀리면 자동으로 «다시», 맞히면 어려움·알맞음·쉬움 중에서 고릅니다.</p>' +
+      '<p><b>주관식 채점</b>: 띄어쓰기·가운뎃점은 안 봅니다. 한 글자 오타와 이름 일부(예: «양자», «FC-BGA»)도 그 테마 하나에만 걸리면 맞음. 여러 테마에 걸리는 넓은 답(예: «반도체»)은 틀림으로 보고, 억울하면 «내 답도 맞음»을 누르면 됩니다. 테마 → 종목 카드는 쉼표로 여러 종목을 써도 되고 하나만 맞아도 정답입니다.</p></div>' +
     '<div class="sec"><h3>새 카드 순서</h3>' + seg("order", [["count", "⚡ 많이 뜬 순"], ["recent", "최근 뜬 순"]]) +
       '<p>많이 뜬 순 = 1년 동안 장중 큰돈에 자주 오른 종목부터. 테마별 탭에서 «이 테마 먼저 배우기»를 누르면 그 테마가 맨 앞으로 옵니다.</p></div>' +
     '<div class="sec"><h3>복습 간격 규칙 (앤키 SM-2)</h3><p>새 카드: 1분 → 10분 → 1일. 복습: 맞히면 간격 × 쉬움 계수(처음 2.5), «쉬움»은 더 멀리, «어려움»은 1.2배. 틀리면 10분 뒤 다시 보고, 간격은 4분의 1로 줄고 계수 −0.2. 21일 넘게 간격이 벌어진 카드를 «익힘»으로 셉니다. 하루는 새벽 4시에 바뀝니다.</p></div>' +
@@ -600,7 +727,7 @@ function renderSet(){
       '⚡ 장중 큰돈 = 장중 고가 +15% 이상 & 거래대금 1,500억 이상(KRX). 테마는 그날 달력 테마, 종가가 밀려 달력 밖이면 같은 종목의 다른 날 테마로 채움(«테마 추정»). 평일 16:30 달력 갱신 뒤 새 종목이 새 카드로 붙습니다. 갱신 ' + esc(TL.updated) + '</p>';
   $("#sets").querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     const k = b.dataset.k, v = b.dataset.v;
-    DB.set[k] = k === "newPer" ? +v : k === "quiz" ? v === "true" : v;
+    DB.set[k] = k === "newPer" ? +v : v;
     save(); rank(); renderSet(); LASTQ = null; CUR = null;
   });
   $("#exp").onclick = () => {
@@ -640,8 +767,9 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.
 document.addEventListener("keydown", e => {
   if (VIEW !== "study" || !$("#modal").hidden || e.target.tagName === "INPUT") return;
   if (!CUR) return;
+  if (TY && !TY.res) return;
   if ((e.key === " " || e.key === "Enter") && !FLIP && !QZ){ e.preventDefault(); FLIP = true; renderStudy(); return; }
-  if (QZ && QZ.pick == null && /^[1-4]$/.test(e.key)){ QZ.pick = +e.key - 1; FLIP = true; renderStudy(); return; }
+  if (QZ && QZ.pick == null && /^[1-9]$/.test(e.key) && +e.key <= QZ.opts.length){ QZ.pick = +e.key - 1; FLIP = true; renderStudy(); return; }
   if (FLIP && /^[1-4]$/.test(e.key)){ const b = document.querySelector('[data-g="' + e.key + '"]'); if (b) b.click(); return; }
   if (FLIP && (e.key === " " || e.key === "Enter")){ e.preventDefault(); const b = document.querySelector('[data-g="3"]') || document.querySelector('[data-g="1"]'); if (b) b.click(); return; }
   if (e.key === "z" || e.key === "u") undo();
