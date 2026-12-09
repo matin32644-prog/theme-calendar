@@ -200,7 +200,8 @@ function fill(j){
   j = j && typeof j === "object" ? j : {};
   j.v = 1; j.cards = j.cards || {}; j.log = j.log || {}; j.extra = j.extra || {};
   const old = j.set || {};
-  j.set = Object.assign({newPer: 20, order: "count", kind: "stock"}, old);
+  j.set = Object.assign({newPer: 20, order: "recent", kind: "stock"}, old);
+  if (!j.set.o2){ j.set.order = "recent"; j.set.o2 = 1; }               // 12/09 14449 «최근 일자부터 거꾸로 올라가야 의미» → 한 번 최근 순으로
   if (!j.set.mode) j.set.mode = old.quiz === true ? "mc" : "step";      // 12/09 14419: 단계식(4지 → 6지 → 주관식)이 기본
   delete j.set.quiz;
   j.prio = j.prio || null;
@@ -219,10 +220,10 @@ function toast(msg){
 
 /* ---------- 자료 → 카드 ---------- */
 /* ---------- 재료 (pipeline/material.py가 붙인 «그날 실제로 오른 이유», 2026-12-09) ---------- */
-function matList(evs){                                 // [[재료, 횟수, 마지막 날], ...] 횟수 → 거래대금 → 최근 순
+function matList(evs){                                 // [[재료, 횟수, 마지막 날], ...] 횟수 → 최근 → 거래대금 순
   const m = {};
   for (const e of evs){ if (!e.m) continue; const x = m[e.m] || (m[e.m] = [e.m, 0, "", 0]); x[1]++; x[3] += e.val || 0; if (e.d > x[2]) x[2] = e.d; }
-  return Object.values(m).sort((a, b) => b[1] - a[1] || b[3] - a[3] || b[2].localeCompare(a[2])).map(x => x.slice(0, 3));
+  return Object.values(m).sort((a, b) => b[1] - a[1] || b[2].localeCompare(a[2]) || b[3] - a[3]).map(x => x.slice(0, 3));
 }
 const dnum = d => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)) / 864e5;
 const mtok = s => String(s).split(/[\s·・,\/]+/).filter(w => w.length >= 2);
@@ -311,7 +312,7 @@ const isPrio = c => {
 function rank(){
   const byCount = DB.set.order === "count";
   const cmpS = (a, b) => (isPrio(b) - isPrio(a)) ||
-    (byCount ? (b.s.cnt - a.s.cnt) || b.s.last.localeCompare(a.s.last) : b.s.last.localeCompare(a.s.last) || (b.s.cnt - a.s.cnt)) ||
+    (byCount ? (b.s.cnt - a.s.cnt) || b.s.last.localeCompare(a.s.last) : b.s.last.localeCompare(a.s.last) || (b.s.ev[0].val - a.s.ev[0].val)) ||
     a.s.n.localeCompare(b.s.n);
   const cmpT = (a, b) => (isPrio(b) - isPrio(a)) ||
     (byCount ? (b.th.n - a.th.n) || b.th.last.localeCompare(a.th.last) : b.th.last.localeCompare(a.th.last) || (b.th.n - a.th.n));
@@ -788,8 +789,8 @@ function renderSet(){
     '<div class="sec"><h3>답하는 방식</h3>' + seg("mode", [["step", "단계식"], ["mc", "보기 4개"], ["flip", "떠올리고 뒤집기"], ["type", "주관식(입력)"]]) +
       '<p><b>단계식</b>(기본): 새 카드·배우는 카드는 4지선다, 복습 간격이 ' + STAGE6 + '일을 넘으면 6지선다, ' + STAGE_FLIP + '일을 넘으면 속으로 떠올리고 뒤집기. 보기 단계는 틀리면 자동으로 «다시», 맞히면 어려움·알맞음·쉬움 중에서 고릅니다. 떠올리기 단계는 정답을 보고 네 단추 중에서 스스로 고릅니다(앤키 원래 방식).</p>' +
       '<p><b>주관식(입력)</b>을 고르면 직접 써서 채점받습니다. 띄어쓰기·가운뎃점은 안 봅니다. 한 글자 오타와 이름 일부(예: «양자», «FC-BGA»)도 그 테마 하나에만 걸리면 맞음. 여러 테마에 걸리는 넓은 답(예: «반도체»)은 틀림으로 보고, 억울하면 «내 답도 맞음»을 누르면 됩니다. 테마 → 종목 카드는 쉼표로 여러 종목을 써도 되고 하나만 맞아도 정답입니다.</p></div>' +
-    '<div class="sec"><h3>새 카드 순서</h3>' + seg("order", [["count", "⚡ 많이 뜬 순"], ["recent", "최근 뜬 순"]]) +
-      '<p>많이 뜬 순 = 1년 동안 장중 큰돈에 자주 오른 종목부터. 테마별 탭에서 «이 테마 먼저 배우기»를 누르면 그 테마가 맨 앞으로 옵니다.</p></div>' +
+    '<div class="sec"><h3>새 카드 순서</h3>' + seg("order", [["recent", "최근 뜬 순"], ["count", "⚡ 많이 뜬 순"]]) +
+      '<p>최근 뜬 순(기본) = 가장 최근에 장중 큰돈이 들어온 종목부터 날짜를 거꾸로 올라갑니다. 같은 날이면 그날 거래대금 큰 종목 먼저. 많이 뜬 순 = 1년 동안 자주 오른 종목부터. 테마별 탭에서 «이 테마 먼저 배우기»를 누르면 그 테마가 맨 앞으로 옵니다.</p></div>' +
     '<div class="sec"><h3>복습 간격 규칙 (앤키 SM-2)</h3><p>새 카드: 1분 → 10분 → 1일. 복습: 맞히면 간격 × 쉬움 계수(처음 2.5), «쉬움»은 더 멀리, «어려움»은 1.2배. 틀리면 10분 뒤 다시 보고, 간격은 4분의 1로 줄고 계수 −0.2. 21일 넘게 간격이 벌어진 카드를 «익힘»으로 셉니다. 하루는 새벽 4시에 바뀝니다.</p></div>' +
     '<div class="sec"><h3>진도 백업</h3><p style="margin-top:0">진도는 이 기기 브라우저에만 저장됩니다. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</p>' +
       '<div class="seg" style="margin-top:8px"><button id="exp">내보내기(파일)</button><button id="imp">가져오기</button><button id="rst" style="color:var(--again)">처음부터</button></div>' +
