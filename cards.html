@@ -69,6 +69,10 @@ h1{margin:2px 0 10px;font-size:27px;font-weight:900;letter-spacing:-.02em;color:
 .chip.m i{color:#e7f5ee}
 .ev{--h:220;margin-top:9px;font-size:13px;border-left:3px solid hsl(var(--h) 60% var(--barL));padding:1px 0 1px 10px;line-height:1.55}
 .ev .w{color:var(--muted)}
+.ev .mt{font-weight:700}
+.mat{font-size:23px;font-weight:900;letter-spacing:-.01em;line-height:1.3;margin:4px 0 6px;word-break:keep-all}
+.mrow{font-size:13px;margin-top:5px;font-weight:700}
+.mrow .w{color:var(--muted);font-weight:400}
 .ev a{color:var(--muted);text-decoration:none;font-size:12px;margin-left:4px}
 .up{color:var(--up);font-weight:700} .dn{color:var(--down);font-weight:700}
 .est{font-size:11px;color:var(--gold);font-weight:700;margin-left:4px}
@@ -214,17 +218,53 @@ function toast(msg){
 }
 
 /* ---------- 자료 → 카드 ---------- */
+/* ---------- 재료 (pipeline/material.py가 붙인 «그날 실제로 오른 이유», 2026-12-09) ---------- */
+function matList(evs){                                 // [[재료, 횟수, 마지막 날], ...] 횟수 → 거래대금 → 최근 순
+  const m = {};
+  for (const e of evs){ if (!e.m) continue; const x = m[e.m] || (m[e.m] = [e.m, 0, "", 0]); x[1]++; x[3] += e.val || 0; if (e.d > x[2]) x[2] = e.d; }
+  return Object.values(m).sort((a, b) => b[1] - a[1] || b[3] - a[3] || b[2].localeCompare(a[2])).map(x => x.slice(0, 3));
+}
+const dnum = d => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)) / 864e5;
+const mtok = s => String(s).split(/[\s·・,\/]+/).filter(w => w.length >= 2);
+function giveMat(t){
+  // 테마 카드 앞면을 재료로 바꿀지: 대표주 3개 중 이름에 테마 단어가 든 종목이 있으면(해운 → KSS해운, 증권 → SK증권) 답이 보인다
+  // → 그 테마의 1위 재료(2종목 이상이 그 재료로 떴을 때)를 앞면에. 아니면 "" (2026-12-09 텔레그램 14427)
+  if (!t.mats.length || t.name.length < 2 || !t.mem.slice(0, 3).some(s => s.n.includes(t.name))) return "";
+  const m = t.mats[0][0];
+  return t.mem.filter(s => s.mats.some(x => x[0] === m)).length >= 2 ? m : "";
+}
+function matQuiz(s, n){
+  // 정답 = 이 종목의 주 재료. 보기 = 같은 시기(주 재료 날짜에 가까운 순 30개 중 무작위) 다른 테마 종목의 주 재료, 보기끼리도 테마가 다르게.
+  // 이 종목이 속한 테마의 종목, 이 종목 재료와 단어가 겹치는 이름(호르무즈 해협 봉쇄 ↔ 호르무즈 봉쇄 장기화)은 헷갈리니 뺀다
+  // (12/09 시험: 계양전기 «현대차 로봇 50조 투자»에 «아틀라스 CES 공개»·«아틀라스 외신 호평»이 같이 나와 → 보기 테마 겹침 금지)
+  const own = new Set(s.mats.map(x => x[0])), ownTok = new Set(s.mats.flatMap(x => mtok(x[0])));
+  const seen = new Set(), pool = [], d0 = dnum(s.matD);
+  for (const o of Object.values(STOCKS)){
+    if (!o.mat || o.c === s.c || (s.tc[o.main] && o.main !== ETC) || own.has(o.mat) || seen.has(o.mat)) continue;
+    if (mtok(o.mat).some(w => ownTok.has(w))) continue;
+    seen.add(o.mat); pool.push({m: o.mat, t: o.main, gap: Math.abs(dnum(o.matD) - d0)});
+  }
+  pool.sort((a, b) => a.gap - b.gap);
+  const pick = [], usedT = new Set(), usedTok = new Set();
+  for (const x of shuffle(pool.slice(0, Math.max(30, n * 5)))){
+    if (pick.length >= n - 1) break;
+    if ((x.t !== ETC && usedT.has(x.t)) || mtok(x.m).some(w => usedTok.has(w))) continue;
+    pick.push(x.m); usedT.add(x.t); mtok(x.m).forEach(w => usedTok.add(w));
+  }
+  for (const x of pool){ if (pick.length >= n - 1) break; if (!pick.includes(x.m)) pick.push(x.m); }   // 모자라면 채움
+  return {opts: shuffle([s.mat, ...pick]), ok: o => own.has(o), pick: null};
+}
 let TL = null, STOCKS = {}, THEMES = [], TMAP = {}, CARDS = [], BYID = {}, RANK = new Map(), RECENT_CUT = "", MONTHS = [];
 function build(tl){
   TL = tl; STOCKS = {}; THEMES = []; TMAP = {}; CARDS = []; BYID = {};
   MONTHS = (tl.months || []).map(m => m.replace("-", ""));
   for (const t of tl.themes){
     for (const e of t.ev){
-      const [d, c, n, hi, chg, val, inn, src, why] = e;
+      const [d, c, n, hi, chg, val, inn, src, why, m] = e;
       const s = STOCKS[c] || (STOCKS[c] = {c, n, last: "", first: "99999999", ev: [], tc: {}});
       if (d >= s.last){ s.last = d; s.n = n; }
       if (d < s.first) s.first = d;
-      s.ev.push({d, hi, chg, val, inn, src, why, t: t.name});
+      s.ev.push({d, hi, chg, val, inn, src, why, m: m || "", t: t.name});
       s.tc[t.name] = (s.tc[t.name] || 0) + 1;
     }
   }
@@ -239,17 +279,21 @@ function build(tl){
     if (!main || main === ETC || !s.tc[main]) main = s.themes.length ? s.themes[0][0] : ETC;
     s.main = main;
     s.mon = MONTHS.map(m => s.ev.filter(e => e.d.slice(0, 6) === m).length);
+    s.mats = matList(s.ev);                           // 재료: [이름, 횟수, 마지막 날] 많이·최근 순 (2026-12-09 텔레그램 14427·14429)
+    s.mat = s.mats.length ? s.mats[0][0] : "";
+    s.matD = s.mats.length ? s.mats[0][2] : s.last;
   }
   for (const t of tl.themes){
     if (t.name === ETC) continue;
     const lastIn = s => (s.ev.find(e => e.t === t.name) || {d: ""}).d;      // 이 테마로 뜬 마지막 날
     const mem = Object.values(STOCKS).filter(s => s.tc[t.name])
       .sort((a, b) => b.tc[t.name] - a.tc[t.name] || lastIn(b).localeCompare(lastIn(a)));
-    const th = {name: t.name, n: t.n, score: t.score, last: t.last, first: t.first, mon: t.mon || [], mem};
+    const th = {name: t.name, n: t.n, score: t.score, last: t.last, first: t.first, mon: t.mon || [], mem,
+      mats: matList(mem.flatMap(s => s.ev.filter(e => e.t === t.name)))};
     THEMES.push(th); TMAP[t.name] = th;
   }
   for (const s of Object.values(STOCKS)){
-    if (s.main === ETC) continue;                     // 테마 없는 «개별 종목»만 뜬 종목은 외울 테마가 없어 뺀다
+    if (s.main === ETC && !s.mat) continue;           // 테마도 재료도 없는 «개별 종목»만 뺀다(재료가 있으면 그게 정답)
     const c = {id: "s:" + s.c, k: "s", s}; CARDS.push(c); BYID[c.id] = c;
   }
   for (const th of THEMES){
@@ -368,7 +412,7 @@ const STAGE6 = 3, STAGE_FLIP = 15;                   // 단계식: 복습 간격
 function modeFor(c){
   const m = DB.set.mode;
   if (m === "mc") return {t: "mc", n: 4};
-  if (m === "type") return {t: "type"};
+  if (m === "type") return c.k === "s" && c.s.main === ETC ? {t: "flip"} : {t: "type"};   // 테마 없는 재료 카드는 입력할 테마가 없다
   if (m === "flip") return {t: "flip"};
   const st = DB.cards[c.id];
   if (!st || st.s !== 2 || st.ivl < STAGE6) return {t: "mc", n: 4};
@@ -405,13 +449,17 @@ function front(c){
   const right = '<span>' + stLabel(c) + (ml ? '<span class="st" style="color:var(--muted)"> · ' + ml + '</span>' : "") + '</span>';
   if (c.k === "s"){
     const s = c.s;
-    return '<div class="q"><span>이 종목은 어느 테마?</span>' + right + '</div><div class="big">' + esc(s.n) + '</div>' +
+    const askMat = s.mat && !(mine && MD.t === "type");
+    return '<div class="q"><span>' + (askMat ? "큰돈이 들어온 재료는?" : "이 종목은 어느 테마?") + '</span>' + right + '</div><div class="big">' + esc(s.n) + '</div>' +
       '<div class="meta">⚡ 장중 큰돈 <b>' + s.cnt + '회</b> · ' + (s.cnt > 1 ? md(s.first) + ' ~ ' + md(s.last) : md(s.last)) + '</div>';
   }
-  const t = c.th;
+  const t = c.th, gm = giveMat(t);
   const hint = !mine ? "" : MD.t === "flip" ? "3개 이상 떠올린 뒤 정답을 보세요" : MD.t === "type" ? "아는 종목을 쉼표로 여러 개 써도 됩니다" : "";
+  if (gm) return '<div class="q"><span>이 재료로 큰돈 받은 종목은?</span>' + right + '</div><div class="mat" style="text-align:center;margin-top:22px;font-size:26px">' + esc(gm) + '</div>' +
+    '<div class="meta">⚡ ' + t.mats[0][1] + '건 · 마지막 ' + md(t.mats[0][2]) + (hint ? '<br>' + hint : "") + '</div>';
   return '<div class="q"><span>이 테마의 장중 큰돈 대표주는?</span>' + right + '</div><div class="big"><span class="tp lg" style="--h:' + hue(t.name) + '">' + esc(t.name) + '</span></div>' +
-    '<div class="meta">⚡ ' + t.n + '건 · ' + t.mem.length + '종목 · 마지막 ' + md(t.last) + (hint ? '<br>' + hint : "") + '</div>';
+    '<div class="meta">⚡ ' + t.n + '건 · ' + t.mem.length + '종목 · 마지막 ' + md(t.last) +
+    (t.mats.length ? '<br>재료: ' + t.mats.slice(0, 2).map(x => esc(x[0])).join(" · ") : "") + (hint ? '<br>' + hint : "") + '</div>';
 }
 function monStrip(arr, h){
   const mx = Math.max(1, ...arr);
@@ -423,6 +471,7 @@ function evRow(e){
   return '<div class="ev" style="--h:' + h + '"><b>' + ymd(e.d) + '</b> 고가 <span class="up">' + pct(e.hi) + '</span> → 종가 <span class="' + (e.chg >= 0 ? "up" : "dn") + '">' + pct(e.chg) + '</span> · ' + won(e.val) +
     (e.t !== CUR_MAIN ? ' · <span class="tp" style="--h:' + h + ';font-size:11px;padding:1px 7px">' + esc(e.t) + '</span>' : "") +
     (e.src ? '<span class="est">테마 추정</span>' : "") + '<a href="./#d=' + e.d + '">달력 ›</a>' +
+    (e.m ? '<div class="mt">🧩 ' + esc(e.m) + '</div>' : "") +
     (e.why ? '<div class="w">' + esc(e.why) + '</div>' : "") + '</div>';
 }
 let CUR_MAIN = "";
@@ -435,9 +484,16 @@ function back(c){
     const s = c.s, h = hue(s.main); CUR_MAIN = s.main;
     const others = s.themes.filter(([k]) => k !== s.main);
     const mates = (TMAP[s.main] ? TMAP[s.main].mem : []).filter(x => x.c !== s.c).slice(0, 8);
-    const ev = s.ev, top = ev.slice(0, 3), rest = ev.slice(3);
-    return '<div class="ans"><div style="text-align:center"><span class="tp lg" style="--h:' + h + '">' + esc(s.main) + '</span>' +
-      (s.tc[s.main] && s.cnt > 1 ? '<div class="meta" style="margin-top:6px">' + s.cnt + '회 중 ' + s.tc[s.main] + '회</div>' : "") + '</div>' +
+    const ev = s.mat ? [...s.ev.filter(e => e.m === s.mat), ...s.ev.filter(e => e.m !== s.mat)] : s.ev;   // 정답 재료 날 먼저
+    const top = ev.slice(0, 3), rest = ev.slice(3);
+    const head = s.mat ?
+      '<div style="text-align:center"><div class="mat">' + esc(s.mat) + '</div>' +
+      '<div class="meta">' + (s.mats[0][1] > 1 ? s.cnt + '회 중 ' + s.mats[0][1] + '회 · 마지막 ' : "") + md(s.matD) + '</div>' +
+      (s.main !== ETC ? '<div style="margin-top:8px"><span class="tp" style="--h:' + h + '">' + esc(s.main) + '</span> <span class="meta">테마' + (s.tc[s.main] && s.cnt > 1 ? ' ' + s.tc[s.main] + '회' : "") + '</span></div>' : "") + '</div>' +
+      (s.mats.length > 1 ? '<div class="lab">다른 재료</div>' + s.mats.slice(1, 6).map(x => '<div class="mrow">🧩 ' + esc(x[0]) + ' <span class="w">' + (x[1] > 1 ? x[1] + '회 · ' : "") + md(x[2]) + '</span></div>').join("") : "") :
+      '<div style="text-align:center"><span class="tp lg" style="--h:' + h + '">' + esc(s.main) + '</span>' +
+      (s.tc[s.main] && s.cnt > 1 ? '<div class="meta" style="margin-top:6px">' + s.cnt + '회 중 ' + s.tc[s.main] + '회</div>' : "") + '</div>';
+    return '<div class="ans">' + head +
       (others.length ? '<div class="lab">이 테마로도 묶였음</div>' + others.map(([k, v]) => '<button class="tp" data-t="' + esc(k) + '" style="--h:' + hue(k) + '">' + esc(k) + '<i>' + v + '</i></button>').join("") : "") +
       (mates.length ? '<div class="lab">같은 테마 단짝 (장중 큰돈 횟수)</div>' + mates.map(x => chipStock(x, x.tc[s.main])).join("") : "") +
       '<div class="lab">언제 떴나 (월별)</div>' + monStrip(s.mon, h) +
@@ -446,7 +502,10 @@ function back(c){
   }
   const t = c.th, h = hue(t.name); CUR_MAIN = t.name;
   const mem = t.mem.slice(0, 12), rest = t.mem.slice(12);
-  return '<div class="ans"><div class="lab" style="margin-top:0">대표주 (이 테마로 장중 큰돈 횟수 · 마지막 날)</div>' +
+  return '<div class="ans">' + (giveMat(t) ? '<div style="text-align:center;margin-bottom:6px"><span class="tp lg" style="--h:' + h + '">' + esc(t.name) + '</span> <span class="meta">테마</span></div>' : "") +
+    (t.mats.length ? '<div class="lab" style="margin-top:0">이 테마가 오른 재료</div>' +
+    t.mats.slice(0, 5).map(x => '<div class="mrow">🧩 ' + esc(x[0]) + ' <span class="w">' + x[1] + '건 · 마지막 ' + md(x[2]) + '</span></div>').join("") : "") +
+    '<div class="lab"' + (t.mats.length ? "" : ' style="margin-top:0"') + '>대표주 (이 테마로 장중 큰돈 횟수 · 마지막 날)</div>' +
     mem.map((s, i) => '<div class="ev" style="--h:' + h + '">' + (i < 3 ? "<b>" : "") + esc(s.n) + (i < 3 ? "</b>" : "") +
       ' <span class="w">' + s.tc[t.name] + '회 · ' + md((s.ev.find(e => e.t === t.name) || s).d || s.last) + (s.main !== t.name ? ' · 주 테마 ' + esc(s.main) : "") + '</span> <button class="chip" data-s="' + s.c + '" style="font-size:11px;padding:1px 8px">카드</button></div>').join("") +
     (rest.length ? '<details><summary>나머지 ' + rest.length + '종목</summary>' + rest.map(s => chipStock(s, s.tc[t.name])).join("") + '</details>' : "") +
@@ -455,12 +514,22 @@ function back(c){
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function makeQuiz(c, n){
   n = n || 4;
+  if (c.k === "s" && c.s.mat) return matQuiz(c.s, n);
   if (c.k === "s"){
     const own = new Set(Object.keys(c.s.tc));
     const pool = THEMES.filter(t => t.n >= 5 && !own.has(t.name)).map(t => t.name);
     return {opts: shuffle([c.s.main, ...shuffle(pool).slice(0, n - 1)]), ok: o => own.has(o), pick: null};
   }
-  const t = c.th, mem = new Set(t.mem.map(s => s.c));
+  const t = c.th, gm = giveMat(t);
+  if (gm){                                             // 앞면이 재료면: 그 재료로 뜬 종목이 정답, 그 재료를 가진 종목은 보기에서 뺌
+    const has = s => s.mats.some(x => x[0] === gm);
+    const ms = t.mem.filter(has), ids = new Set(ms.map(s => s.c));
+    const right = ms[Math.floor(Math.random() * Math.min(3, ms.length))];
+    const pool = Object.values(STOCKS).filter(s => s.cnt >= 2 && !ids.has(s.c) && !has(s) && !t.mem.includes(s));
+    const opts = shuffle([right, ...shuffle(pool).slice(0, n - 1)]);
+    return {opts: opts.map(s => s.n), codes: opts.map(s => s.c), ok: o => opts.some(s => s.n === o && ids.has(s.c)), pick: null};
+  }
+  const mem = new Set(t.mem.map(s => s.c));
   const right = t.mem[Math.floor(Math.random() * Math.min(3, t.mem.length))];
   const pool = Object.values(STOCKS).filter(s => s.cnt >= 3 && !mem.has(s.c) && s.main !== ETC);
   const opts = shuffle([right, ...shuffle(pool).slice(0, n - 1)]);
@@ -666,7 +735,7 @@ const OPEN = new Set();
 function renderList(){
   const qv = ($("#q").value || "").trim().toLowerCase();
   let h = "";
-  const recent = Object.values(STOCKS).filter(s => s.main !== ETC && s.last >= RECENT_CUT).length;
+  const recent = Object.values(STOCKS).filter(s => BYID["s:" + s.c] && s.last >= RECENT_CUT).length;
   if (!qv) h += '<div class="sec" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><b>최근 4주 종목</b><p style="margin:2px 0 0">' + md(RECENT_CUT) + ' 이후 장중 큰돈 ' + recent + '종목</p></div><button class="btn" id="prioRecent" style="margin:0;padding:8px 12px;font-size:13px">먼저 배우기</button></div>';
   for (const t of THEMES){
     const nameHit = t.name.toLowerCase().includes(qv), memHit = qv && t.mem.some(s => s.n.toLowerCase().includes(qv));
@@ -687,7 +756,9 @@ function renderList(){
     h += '</div>';
   }
   const etc = Object.values(STOCKS).filter(s => s.main === ETC);
-  if (!qv && etc.length) h += '<p class="stamp">테마 없이 뜬 개별 종목 ' + etc.length + '개는 외울 테마가 없어 카드에서 뺐습니다: ' + etc.map(s => esc(s.n)).join(", ") + '</p>';
+  const etcIn = etc.filter(s => BYID["s:" + s.c]), etcOut = etc.filter(s => !BYID["s:" + s.c]);
+  if (!qv && etcIn.length) h += '<p class="stamp">테마 없이 뜬 개별 종목 중 재료가 있는 ' + etcIn.length + '개는 재료 카드로 나옵니다: ' + etcIn.map(s => chipStock(s)).join("") + '</p>';
+  if (!qv && etcOut.length) h += '<p class="stamp">테마도 재료도 없는 개별 종목 ' + etcOut.length + '개는 카드에서 뺐습니다: ' + etcOut.map(s => esc(s.n)).join(", ") + '</p>';
   $("#tlist").innerHTML = h || '<p class="stamp">찾는 테마·종목이 없습니다.</p>';
   $("#tlist").querySelectorAll("[data-open]").forEach(el => el.onclick = e => {
     if (e.target.closest("[data-t]")) return;

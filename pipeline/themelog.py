@@ -4,6 +4,7 @@
 
 입력 = 이미 만든 달력 월 파일(site/data/YYYY-MM.json)의 day.spk(장중 큰돈)와 day.themes(그날 테마 이름) + raw/naver_themes.json
 출력 = site/data/themelog.json  (build() 끝에서 매일 다시 만든다. 따로 돌리기: py -X utf8 pipeline/themelog.py)
+ev 한 건 = [날짜, 코드, 이름, 고가%, 종가%, 거래대금억, in, src, 기사 제목, 재료] — 재료는 pipeline/material.py(2026-12-09, 빈칸 가능)
 
 테마 이름 정하기(한 건마다)
   1. 그날 달력에서 그 종목이 든 테마(종가까지 급등 기준을 지킨 «in»이고 «기타(개별)»이 아닐 때) = 달력에 보이는 이름 그대로
@@ -34,15 +35,16 @@ def _load(p, default=None):
         return default
 
 
-def build_themelog(write=True):
+def build_themelog(write=True, fetch=True, limit=None):
     months = sorted(p for p in (SITE / "data").glob("20??-??.json"))
-    days, ev = [], []
+    days, ev, ctx = [], [], {}
     for p in months:
         m = _load(p, {}) or {}
         for d in m.get("days", []):
             days.append(d["d"])
             tmap = {}
             for t in d.get("themes", []):
+                ctx[(d["d"], t["name"])] = [(s["n"], s.get("why") or "") for s in t.get("stocks", [])]
                 for s in t.get("stocks", []):
                     tmap.setdefault(s["c"], (t["name"], bool(t.get("etc")), s.get("why") or ""))
             for x in d.get("spk") or []:
@@ -84,6 +86,15 @@ def build_themelog(write=True):
         else:
             e["t"], e["src"] = ETC_NAME, ""
 
+    try:                                       # 재료 이름표 (2026-12-09 텔레그램 14427·14429, pipeline/material.py)
+        import material
+        mat = material.fill(ev, ctx, fetch=fetch, limit=limit)
+    except Exception as ex:  # noqa: BLE001
+        print("재료 이름표 실패", type(ex).__name__, ex)
+        mat = {}
+    for e in ev:
+        e["m"] = mat.get(f"{e['d']}|{e['c']}", "")
+
     stock_theme = {}                           # 오늘 장중 값(live_big.json)을 붙일 때 쓰는 종목 → 테마
     by_stock = defaultdict(Counter)
     for e in ev:
@@ -111,11 +122,12 @@ def build_themelog(write=True):
             "top": [[n, c, k] for (n, c), k in sc.most_common(5)],
             "mon": [mon.get(m, 0) for m in mlist],
             "ev": [[e["d"], e["c"], e["n"], round(e["hi"], 2), round(e["chg"], 2), round(e["val"], 1), int(e["in"]),
-                    e["src"], e["why"][:90]] for e in es],
+                    e["src"], e["why"][:90], e["m"]] for e in es],
         })
     out.sort(key=lambda t: (t["name"] == ETC_NAME, -t["score"], -t["n"]))
     js = {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "half": HALF, "from": days[0], "to": days[-1],
           "days": len(days), "events": len(ev), "months": [m[:4] + "-" + m[4:] for m in mlist],
+          "mat": sum(1 for e in ev if e["m"]),
           "filled": {"same": sum(e["src"] == "same" for e in ev), "naver": sum(e["src"] == "naver" for e in ev),
                      "etc": sum(e["t"] == ETC_NAME for e in ev)},
           "themes": out, "stock_theme": stock_theme}
