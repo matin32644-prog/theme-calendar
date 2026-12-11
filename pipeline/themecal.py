@@ -267,13 +267,21 @@ def collect():
     if len(tv) > 1500:
         price_src = "krx_tv"
         names, mkc = load(RAW / "names.json", {}), load(RAW / "mk.json", {})
-        spk = []                             # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,500억↑ (종가가 밀린 종목도)
+        spk, wide = [], []                   # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,500억↑ (종가가 밀린 종목도)
         for code, (cl, chg, val, hip) in tv.items():
-            if code[-1] == "0" and SP.passes(hip, val):
-                name, mk, ok = name_mk(code, nav, names, mkc)
-                if ok and "스팩" not in name:
+            if code[-1] != "0" or hip is None or hip < SP.HI_MIN:
+                continue
+            # 2026-12-11: 스캐너 val = 종가×거래량이라 KRX 실제 대금과 어긋난다 → 거래량×고가(실제 대금의 상한)로 넓게
+            # 후보를 남기고(spikes_cand.json), PC spikes_kw.py가 키움 10분봉 대금으로 확정한 날은 SP.day()가 덮지 않는다
+            upper = val * (1 + hip / 100) / (1 + chg / 100)
+            if upper < SP.VAL_MIN:
+                continue
+            name, mk, ok = name_mk(code, nav, names, mkc)
+            if ok and "스팩" not in name:
+                wide.append((code, name, hip, chg, upper))
+                if SP.passes(hip, val):
                     spk.append((code, name, hip, chg, val))
-        print("장중 큰돈", SP.day(today.replace("-", ""), spk))
+        print("장중 큰돈", SP.day(today.replace("-", ""), spk, wide))
         for code, (cl, chg, val, hip) in tv.items():
             if code[-1] != "0" or chg < RAW_MIN_CHG or val < RAW_MIN_VALUE:
                 continue

@@ -4,8 +4,14 @@
 종가가 밀려 급등 목록(+7%·200억)에서 빠진 종목도 여기엔 남는다.
 
 출력 raw/spikes.json {yyyymmdd: [[code, name, 고가 %, 종가 %, 거래대금 억]]}
-- 매일: themecal.collect()가 트레이딩뷰 스캐너 고가로 그날 줄을 채운다(day())
-- 소급(PC 전용, tvDatafeed 필요): py -X utf8 spikes.py backfill [시작일 yyyymmdd]
+★2026-12-11(사용자 14619): 거래대금의 진짜 값 = KRX 정규장 대금(영웅문 조건식 «장중큰돈»과 같은 기준).
+  트레이딩뷰 스캐너 Value.Traded·아래 소급은 종가×거래량이라 KRX 대금과 4~11% 어긋났다(12/07 한컴위드 2,665 vs 2,406억)
+  → PC `C:\\kiwoom\\theme_cal\\spikes_kw.py`가 평일 15:45 키움 10분봉(원주가) 대금으로 그날 줄을 확정하고
+    raw/spikes_src.json[날짜] = "kiwoom-10m"을 남긴다. day()는 그런 날을 덮지 않는다(스캐너 값은 PC가 못 한 날의 예비)
+  → 2026-01-02~12-10 지난 날은 같은 방식으로 다시 만들었다(theme_cal/spk_fix/rebuild_2026.py)
+- 매일: themecal.collect()가 트레이딩뷰 스캐너 고가로 그날 줄을 채운다(day(), 키움 확정 날이면 그대로 둠)
+  + 넓은 후보(거래량×고가 = 실제 대금의 상한 1,500억↑)를 raw/spikes_cand.json에 남긴다(PC가 늦게 확정할 때 씀)
+- 소급(PC 전용, tvDatafeed 필요, 옛 방식 = 종가×거래량): py -X utf8 spikes.py backfill [시작일 yyyymmdd]
   1) 네이버 일봉(고가·전일 대비)으로 후보(고가 +13%↑ & 종가×거래량 1,000억↑)를 넓게 고른다
   2) 후보 종목만 트레이딩뷰 KRX 일봉으로 다시 잰다
      (네이버 고가·거래량엔 넥스트레이드 프리·애프터마켓이 섞일 수 있다. reference_naver_close_includes_nxt)
@@ -25,7 +31,23 @@ PRE_HI, PRE_VAL = 13.0, 1000.0   # 소급 1단계 후보(넓게)
 BASE = Path(__file__).parent
 RAW = BASE / "raw"
 OUT = RAW / "spikes.json"
+SRC = RAW / "spikes_src.json"     # {yyyymmdd: "kiwoom-10m"(PC 확정) | "tv"(스캐너 종가×거래량 예비)}
+CAND = RAW / "spikes_cand.json"   # {yyyymmdd: [[code, name, 고가 %, 종가 %, 거래량×고가 억]]} 최근 30일
+KW_SRC = "kiwoom-10m"
 H = {"User-Agent": "Mozilla/5.0"}
+
+
+def jload(p):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def jsave(p, obj):
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+    tmp.replace(p)
 
 
 def load():
@@ -45,13 +67,27 @@ def passes(hi, val):
     return hi is not None and val is not None and hi >= HI_MIN and val >= VAL_MIN
 
 
-def day(d, rows):
-    """rows: [(code, name, 고가 %, 종가 %, 거래대금 억)] → 기준을 넘는 것만 그날 줄로 저장"""
+def day(d, rows, wide=None):
+    """rows: [(code, name, 고가 %, 종가 %, 거래대금 억)] → 기준을 넘는 것만 그날 줄로 저장.
+    PC가 키움 10분봉으로 확정한 날(spikes_src = kiwoom-10m)은 덮지 않고 그 줄을 돌려준다.
+    wide: 넓은 후보 [(code, name, 고가 %, 종가 %, 거래량×고가 억)] → spikes_cand.json(최근 30일)"""
+    if wide is not None:
+        cand = jload(CAND)
+        cand[d] = [[c, n, round(h, 2), round(ch, 2), round(v, 1)] for c, n, h, ch, v in wide]
+        for k in sorted(cand)[:-30]:
+            del cand[k]
+        jsave(CAND, cand)
     allr = load()
+    src = jload(SRC)
+    if src.get(d) == KW_SRC:
+        print("⚡ 키움 10분봉 확정본 그대로 둠", d, len(allr.get(d, [])), "종목")
+        return allr.get(d, [])
     keep = sorted(([c, n, round(h, 2), round(ch, 2), round(v, 1)] for c, n, h, ch, v in rows if passes(h, v)),
                   key=lambda r: -r[4])
     allr[d] = keep
     save(allr)
+    src[d] = "tv"
+    jsave(SRC, src)
     return keep
 
 
