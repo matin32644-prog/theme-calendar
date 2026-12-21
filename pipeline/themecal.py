@@ -33,7 +33,7 @@ from theme_keywords import keyword  # noqa: E402   (2026-10-07 굵은 40개 묶�
 import news_keywords as NK  # noqa: E402            (2026-10-07 뉴스 키워드 테마: 페스트 오분류 사건)
 import krx_close as KC  # noqa: E402                (2026-10-14 KRX 정규장 종가 복원: 애프터마켓 섞임 사건)
 import news_review as NR  # noqa: E402              (2026-10-18 뉴스 테마 AI 검토: 향해·북미 오탐 사건)
-import spikes as SP  # noqa: E402                   (2026-12-04 장중 고가 +15% & 거래대금 1,500억↑, 사용자 13970)
+import spikes as SP  # noqa: E402                   (2026-12-04 장중 고가 +15% & 거래대금 1,000억↑, 사용자 13970)
 import math
 
 # ── 설정 ─────────────────────────────────────────────
@@ -267,7 +267,7 @@ def collect():
     if len(tv) > 1500:
         price_src = "krx_tv"
         names, mkc = load(RAW / "names.json", {}), load(RAW / "mk.json", {})
-        spk, wide = [], []                   # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,500억↑ (종가가 밀린 종목도)
+        spk, wide = [], []                   # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,000억↑ (종가가 밀린 종목도)
         for code, (cl, chg, val, hip) in tv.items():
             if code[-1] != "0" or hip is None or hip < SP.HI_MIN:
                 continue
@@ -856,7 +856,7 @@ def build():
                 if s["code"] in nx:
                     r["nx"] = nx[s["code"]]["tot"]
                     r["nxe"] = nx[s["code"]]["ext"]
-                if s["code"] in big:          # ⚡ 장중 고가 +15% & 거래대금 1,500억↑ (사용자 13970)
+                if s["code"] in big:          # ⚡ 장중 고가 +15% & 거래대금 1,000억↑ (사용자 13970)
                     r["big"] = big[s["code"]][2]
                 if nw:
                     r["why"], r["u"], r["o"] = nw["t"], nw["u"], nw["o"]

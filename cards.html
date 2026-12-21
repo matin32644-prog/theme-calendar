@@ -796,7 +796,7 @@ function renderSet(){
       '<div class="seg" style="margin-top:8px"><button id="exp">내보내기(파일)</button><button id="imp">가져오기</button><button id="rst" style="color:var(--again)">처음부터</button></div>' +
       '<input type="file" id="impf" accept="application/json,.json" hidden></div>' +
     '<p class="stamp">자료: 주도주 달력 테마록 ' + ymd(TL.from) + ' ~ ' + ymd(TL.to) + ' · ' + TL.days + '거래일 · ⚡ ' + TL.events.toLocaleString() + '건 · ' + Object.keys(STOCKS).length + '종목 · ' + THEMES.length + '테마<br>' +
-      '⚡ 장중 큰돈 = 장중 고가 +15% 이상 & 거래대금 1,500억 이상(KRX). 테마는 그날 달력 테마, 종가가 밀려 달력 밖이면 같은 종목의 다른 날 테마로 채움(«테마 추정»). 평일 16:30 달력 갱신 뒤 새 종목이 새 카드로 붙습니다. 갱신 ' + esc(TL.updated) + '</p>';
+      '⚡ 장중 큰돈 = 장중 고가 +15% 이상 & 거래대금 1,000억 이상(KRX). 테마는 그날 달력 테마, 종가가 밀려 달력 밖이면 같은 종목의 다른 날 테마로 채움(«테마 추정»). 평일 16:30 달력 갱신 뒤 새 종목이 새 카드로 붙습니다. 갱신 ' + esc(TL.updated) + '</p>';
   $("#sets").querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     const k = b.dataset.k, v = b.dataset.v;
     DB.set[k] = k === "newPer" ? +v : v;

@@ -426,7 +426,7 @@ async function render(m){
     "주도 테마 = 급등 "+r.lead_min+"종목 이상 또는 점수 "+(r.lead_score||4)+"점 이상인 상위 3개. 테마 이름은 네이버 테마 키워드 기준"+
     "(대형주 일부는 업종 사전으로 고정, 주도 테마 이름은 그날 기사로 한 번 더 확인)"+
     "<br>이유 기사: 그 회사 이름으로 나온 «오른 이야기» 기사만 붙입니다. 맞는 기사가 없으면 빈칸"+
-    "<br>⚡ 장중 큰돈 = 고가 +15% 이상 & 거래대금 1,500억 이상(종가가 밀려 급등 목록 밖이어도 그날 상세에 표시)"+
+    "<br>⚡ 장중 큰돈 = 고가 +15% 이상 & 거래대금 1,000억 이상(종가가 밀려 급등 목록 밖이어도 그날 상세에 표시)"+
     (IDX.backfill_until ? "<br>"+fmtD(IDX.backfill_until)+"까지는 소급 기록(테마 구성은 2026-10 기준이라 근사치, 넥장 없음)" : "")+
     "<br>평일 16시 30분(본장), 20시 40분(넥장) 무렵 자동 갱신</div>";
   $("#rulesb").onclick = ()=> $("#rules").classList.toggle("open");
@@ -463,7 +463,7 @@ function stockRow(s, tn){
   const kw = (s.kw||[]).map(k=>'<span class="kw">'+esc(k)+'</span>').join("");
   const tg = s.tag==="king" ? '<span class="tg" title="테마 전체가 같이 오른 날(확산 70%↑)의 거래대금 1위">👑</span>'
            : s.tag==="solo" ? '<span class="tg" title="테마는 안 따라왔는데 혼자 튄 대장(확산 70% 미만)">⚠</span>' : '';
-  const bg = s.big!=null ? '<span class="tg" title="장중 큰돈: 고가 '+pct(s.big,1)+' · 거래대금 1,500억↑ (고가 +15% & 1,500억 기준)">⚡</span>' : '';
+  const bg = s.big!=null ? '<span class="tg" title="장중 큰돈: 고가 '+pct(s.big,1)+' · 거래대금 1,000억↑ (고가 +15% & 1,000억 기준)">⚡</span>' : '';
   return '<div class="st"><div class="st1"><div><span class="sn">'+esc(s.n)+'</span>'+tg+bg+(s.co?'<span class="co">동반</span>':'')+
     '<span class="vv'+(s.val>=1000?' big':'')+'">'+(s.val>=1000?'🔥':'')+won(s.val)+'</span>'+
     '</div><div class="pr">'+pr+'</div></div>'+why+(kw?'<div>'+kw+'</div>':'')+'</div>';
@@ -479,7 +479,7 @@ function openDay(day){
   if (lvHas(day.d)) h += '<button class="x lday" data-lv="'+day.d+'">⏪ 그날 장중 흐름<small>실시간 테마 지도 기록 · 10분 되감기</small></button>';
   h += '<div class="meta">KRX 정규장 급등 '+day.n+'종목 분석'+(day.src==="backfill"?'<span class="tag">소급</span>':'')+'</div>';
   if (day.spk && day.spk.length){
-    h += '<div class="sec">⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,500억↑</div>' + day.spk.map(x=>
+    h += '<div class="sec">⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,000억↑</div>' + day.spk.map(x=>
       '<div class="why"><b style="color:var(--ink)">'+esc(x.n)+'</b> 고가<span class="u">'+pct(x.hi,1)+'</span> → 종가 <span class="'+(x.chg>=0?"u":"d")+'">'+pct(x.chg,1)+'</span> · '+won(x.val)+
       (x.in?'':' <span class="co" style="white-space:nowrap">급등 목록 밖</span>')+'</div>').join("");
   }
@@ -628,7 +628,7 @@ function tlList(){
                                                      : (a,b)=>etcLast(a,b) || b.n-a.n || b.score-a.score);
   const L = TL.live, ev = TL.events + (L ? L.rows.length : 0), nd = TL.days + (L ? 1 : 0);
   let h = '<div class="sh"><h2>📒 테마록</h2><button class="x" id="xb">닫기</button></div>';
-  h += '<p class="summ" style="margin:6px 0 0">장중 큰돈(고가 <b>+15%</b> & 거래대금 <b>1,500억</b>) '+tlMd(TL.from)+' ~ '+tlMd(L ? L.d : TL.to)+' · '+nd+'거래일 <b>'+ev.toLocaleString("ko-KR")+'건 · 테마 '+T.length+'개</b></p>';
+  h += '<p class="summ" style="margin:6px 0 0">장중 큰돈(고가 <b>+15%</b> & 거래대금 <b>1,000억</b>) '+tlMd(TL.from)+' ~ '+tlMd(L ? L.d : TL.to)+' · '+nd+'거래일 <b>'+ev.toLocaleString("ko-KR")+'건 · 테마 '+T.length+'개</b></p>';
   h += '<div class="tlsort"><button data-s="score" class="'+(TL.sort==="score"?"on":"")+'">최근 가중 점수순</button><button data-s="n" class="'+(TL.sort==="n"?"on":"")+'">전체 횟수순</button></div>';
   T.forEach((t,i)=>{
     const m = Math.max(1, ...t.mon), li = TL.months.length - 1;
@@ -734,7 +734,7 @@ function drawBig(dir){
   const order = Object.keys(by).sort((a,b)=> by[b].length-by[a].length || last(b).localeCompare(last(a)) || tot(b)-tot(a));
   const md = k => (+k.slice(4,6))+'/'+(+k.slice(6));
   const wdOf = k => new Date(+k.slice(0,4), +k.slice(4,6)-1, +k.slice(6)).getDay();
-  const sz = v => Math.round(8 + Math.min(10, Math.sqrt(Math.max(0, v-1500)/40)));
+  const sz = v => Math.round(8 + Math.min(10, Math.sqrt(Math.max(0, v-1000)/40)));
   const wk = (i, k) => i && wdOf(k)===1 ? ' wk' : '';
   const y0 = days[0].d.slice(0,4), yN = days[days.length-1].d.slice(0,4), yy = y0 !== String(new Date().getFullYear()) ? y0+'. ' : '';
   let h = '<div class="sh"><h2>⚡ 장중 큰돈</h2><button class="x" id="xb">닫기</button></div>';
@@ -743,7 +743,7 @@ function drawBig(dir){
        '<small>'+(k===0 ? '최근 2주' : (2*k)+'~'+(2*k+2)+'주 전 · <a id="blatest">최근으로</a>')+'</small></div>'+
        '<button class="bnb" id="bnext" aria-label="최근 쪽"'+(k===0?' disabled':'')+'>›</button></div>';
   h += '<div class="bgw" id="bgw">';
-  h += '<p class="summ" style="margin:6px 0 0">장중 고가 <b>+15%</b> 이상 & 거래대금 <b>1,500억</b> 이상 · '+days.length+'거래일 <b>'+rows.length+'건 · '+order.length+'종목</b></p>';
+  h += '<p class="summ" style="margin:6px 0 0">장중 고가 <b>+15%</b> 이상 & 거래대금 <b>1,000억</b> 이상 · '+days.length+'거래일 <b>'+rows.length+'건 · '+order.length+'종목</b></p>';
   h += '<div class="bhint2">옆으로 밀면 2주씩 넘어갑니다 (오른쪽 = 지난 2주)</div>';
   h += '<div class="bg" style="grid-template-columns:104px repeat('+days.length+',minmax(0,1fr)) 22px"><div class="bgh" style="text-align:left">종목</div>'+
        days.map((d,i)=>d.live ? '<div class="bgh bgl'+wk(i,d.d)+'" title="장중 큰돈 알림 '+esc(d.live.asof)+' 기준">'+(+d.d.slice(6))+'<br>'+(d.live.final?'잠정':'장중')+'</div>'
@@ -810,7 +810,7 @@ async function openStats(){
   const nm = {base:"기준선 · 아무 종목 아무 날", lead1:"주도 1일차 종목", lead2:"주도 2일째+ 종목", other:"비교군 · 주도 아닌 급등주",
               king:"👑 찐 대장 · 확산 높은 테마의 거래대금 1위", solo:"⚠ 혼자 튐 · 확산 낮은 테마의 거래대금 1위",
               fol_hi:"추종 · 확산 높은 테마", fol_lo:"추종 · 확산 낮은 테마",
-              big:"⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,500억↑ (급등 목록 안 종목)"};
+              big:"⚡ 장중 큰돈 · 고가 +15% & 거래대금 1,000억↑ (급등 목록 안 종목)"};
   const f = k => k.slice(0,4)+"."+k.slice(4,6)+"."+k.slice(6);
   let h = '<div class="sh"><h2>주도 이후 성과</h2><button class="x" id="xb">닫기</button></div>';
   h += '<p class="summ" style="margin-top:8px">급등한 다음 날 <b>시가</b>에 샀다면 N거래일 뒤 종가까지 <b>지수보다</b> 얼마나 더(덜) 올랐나. 큰 숫자는 날짜별 평균의 평균, 옆의 %p는 <b>기준선</b>과의 차이.</p>';
