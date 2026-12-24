@@ -123,8 +123,12 @@ def refresh_themes(force=False):
                 break
             pg += 1
         mem[str(g["no"])] = {"name": g["name"], "stocks": out}
-    if len(mem) > 200:                       # 수집 실패 시 기존 파일 유지
+    # 수집 실패 시 기존 파일 유지. 이름만 받고 구성 종목이 비어도 실패다(2026-12-24 코덱스 A2 G-35)
+    n, n0 = (sum(len(v["stocks"]) for v in m.values()) for m in (mem, load(p, {}) or {}))
+    if len(mem) > 200 and n >= max(1000, 0.7 * n0):
         save(p, mem)
+    else:
+        print("테마 사전 수집 부족 → 기존 유지", len(mem), n, n0)
     print("themes", len(mem))
 
 
@@ -254,6 +258,8 @@ def name_mk(code, nav, names, mkc):
 def collect():
     today = datetime.now(KST).strftime("%Y-%m-%d")
     ix = index_today()
+    if not ix["KOSPI"]["at"]:                 # 못 읽은 것을 휴장으로 읽지 않는다(코덱스 A2 G-09)
+        raise RuntimeError("코스피 거래일을 못 읽음")
     if ix["KOSPI"]["at"] != today:
         print("휴장 또는 데이터 없음:", ix)
         return None
@@ -269,7 +275,7 @@ def collect():
         names, mkc = load(RAW / "names.json", {}), load(RAW / "mk.json", {})
         spk, wide = [], []                   # ⚡ 장중 큰돈: 고가 +15% & 거래대금 1,000억↑ (종가가 밀린 종목도)
         for code, (cl, chg, val, hip) in tv.items():
-            if code[-1] != "0" or hip is None or hip < SP.HI_MIN:
+            if code[-1] != "0" or hip is None or hip < SP.HI_MIN - 1e-6:
                 continue
             # 2026-12-11: 스캐너 val = 종가×거래량이라 KRX 실제 대금과 어긋난다 → 거래량×고가(실제 대금의 상한)로 넓게
             # 후보를 남기고(spikes_cand.json), PC spikes_kw.py가 키움 10분봉 대금으로 확정한 날은 SP.day()가 덮지 않는다
@@ -322,11 +328,11 @@ def nxt(d=None):
     if not day:
         print("본장 기록 없음", d)
         return
-    out = {}
-    for s in day["stocks"]:
-        if not passes(s):
-            continue
+    out, bad = {}, 0
+    want = [s for s in day["stocks"] if passes(s)]
+    for s in want:
         j = jget(f"{API}/stock/{s['code']}/basic") or {}
+        bad += not j.get("stockName")
         o = j.get("overMarketPriceInfo") or {}
         p = num(o.get("overPrice"))
         if p > 0 and s["close"] > 0 and str(o.get("localTradedAt", ""))[:10].replace("-", "") == d:
@@ -334,6 +340,8 @@ def nxt(d=None):
             out[s["code"]] = {"tot": round((p / prev - 1) * 100, 2), "ext": round((p / s["close"] - 1) * 100, 2),
                               "sess": o.get("tradingSessionType", "")}
         time.sleep(0.05)
+    if bad and bad * 2 >= len(want):          # 못 받은 빈 파일이 «오늘 넥장 끝» 표시가 되지 않게(코덱스 A2 G-26)
+        raise RuntimeError(f"넥장 시세를 못 받음 {bad}/{len(want)}종목")
     save(RAW / "nxt" / f"{d}.json", out)
     print("nxt", d, len(out))
 
@@ -576,7 +584,7 @@ def gnews(name, d, prev_d, fetch=True):
     for i in range(4):
         try:
             r = requests.get(u, headers=H, timeout=15)
-            if r.status_code == 200:
+            if r.status_code == 200 and "<rss" in r.text[:500]:   # 200으로 온 안내 페이지를 «기사 0건»으로 굳히지 않는다(코덱스 A2 G-36)
                 break
         except Exception:
             pass
@@ -713,14 +721,14 @@ def classify(stocks, sg, ng=None, fix=None, pin=None):
         for s in rem:                         # 업종 사전에 있는 종목은 그 테마만 후보 (12/3 대한전선 → «원전» 오분류 사건)
             for g in ((pin[s["code"]],) if s["code"] in pin else sg.get(s["code"], ())):
                 cnt[g].append(s)
+        # 2026-12-24 코덱스 A2 G-20: 대금 큰 종목 하나뿐인 테마가 1위면 반복이 끝나 나머지까지 «기타»가 됐다(1월부터 241일 중 38일) → 먼저 거른다
+        cnt = {g: ss for g, ss in cnt.items() if len(ss) >= THEME_MIN}
         if not cnt:
             break
         # 거래대금 가점 합 → 종목 수 → 더 구체적인(작은) 테마 순 → 이름(완전 동률일 때 실행마다 같은 답을 내도록.
         # 2026-10-14: sg 값이 set이라 동률이면 PYTHONHASHSEED에 따라 배정이 바뀌어 지난 날 화면·통계가 실행마다 흔들렸다)
         g, ss = max(cnt.items(), key=lambda kv: (round(sum(weight(x) for x in kv[1]), 6), len(kv[1]),
                                                   -TSIZE.get(kv[0], 999), kv[0]))
-        if len(ss) < THEME_MIN:
-            break
         themes.append({"name": g, "stocks": sorted(ss, key=lambda x: -x["chg"]),
                        "score": round(sum(weight(x) for x in ss), 2)})
         ids = {x["code"] for x in ss}
@@ -1183,16 +1191,28 @@ def ipo():
 
 def publish(msg=None):
     msg = msg or "update " + datetime.now(KST).strftime("%Y-%m-%d %H:%M")
-    run = lambda *a: subprocess.run(["git", "-C", str(SITE), *a], capture_output=True, text=True)  # noqa: E731
-    run("add", "-A")
-    c = run("commit", "-m", msg)
-    if "nothing to commit" in c.stdout:
-        print("변경 없음")
-        return True
-    run("pull", "--rebase", "--autostash", "origin", "main")
-    p = run("push", "origin", "main")
-    print("push", p.returncode, p.stderr[-300:])
-    return p.returncode == 0
+    run = lambda *a: subprocess.run(["git", "-C", str(SITE), *a], capture_output=True, text=True, timeout=180)  # noqa: E731
+    if not IN_ACTIONS:                       # PC에선 다른 태스크와 저장소를 같이 쓴다 → 잠금·충돌 복구가 있는 공용 도구로
+        sys.path.insert(0, r"C:\kiwoom")
+        import gitpub
+        return gitpub.publish(SITE, ".", msg)
+    # 단계마다 확인한다. 예전엔 commit이 실패해도 옛 커밋 push가 0이라 성공으로 끝났다(코덱스 A2 G-23)
+    for i in range(3):
+        if i:
+            time.sleep(5 * i)
+        p = run("add", "-A")
+        if p.returncode == 0 and run("diff", "--cached", "--quiet").returncode:      # 0 = 바뀐 것 없음
+            p = run("commit", "-m", msg)
+        if p.returncode == 0:
+            p = run("pull", "--rebase", "--autostash", "origin", "main")
+            if p.returncode:
+                run("rebase", "--abort")
+        if p.returncode == 0:
+            p = run("push", "origin", "HEAD:main")
+        print("push", p.returncode, p.stderr[-300:])
+        if p.returncode == 0:
+            return True
+    return False
 
 
 def notify_admin(text):
@@ -1282,10 +1302,14 @@ if __name__ == "__main__":
     elif cmd == "daily":
         today = datetime.now(KST).strftime("%Y%m%d")
         if not IN_ACTIONS:                   # PC = 예비 실행. 깃허브 액션이 이미 했으면 건너뜀
-            subprocess.run(["git", "-C", str(SITE), "pull", "--rebase", "--autostash", "origin", "main"],
-                           capture_output=True, text=True)
+            sys.path.insert(0, r"C:\kiwoom")
+            import gitpub
+            if not gitpub.pull(SITE):        # 옛 자료 위에 만들어 올리면 액션이 올린 것을 덮는다 → 여기서 끝
+                notify_fail("깃허브 pull")
+                sys.exit(1)
             done = (RAW / "nxt" / f"{today}.json").exists() if "--nxt" in sys.argv else \
-                (load(RAW / "days" / f"{today}.json") or {}).get("src") == "naver_live"
+                (load(RAW / "days" / f"{today}.json") or {}).get("src") == "naver_live" and \
+                any(x.get("d") == today for x in (load(SITE / "data" / f"{today[:4]}-{today[4:6]}.json") or {}).get("days", []))
             if done:
                 print("이미 갱신됨(깃허브 액션) — PC 예비 실행 건너뜀")
                 sys.exit(0)
@@ -1304,6 +1328,7 @@ if __name__ == "__main__":
             build()
             if not publish():
                 notify_fail("깃허브 push")
+                sys.exit(1)
         except Exception as e:
             print("daily error", e)
             notify_fail(f"{'넥장' if '--nxt' in sys.argv else '본장'} 갱신 ({e})")
