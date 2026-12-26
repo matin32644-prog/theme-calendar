@@ -340,7 +340,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 
 async function month(m){
   if (!IDX.months.includes(m)) return null;
-  if (!cache[m]) cache[m] = fetch("data/"+m+".json?v="+encodeURIComponent(IDX.updated)).then(r=>r.json());
+  if (!cache[m]) cache[m] = fetch("data/"+m+".json?v="+encodeURIComponent(IDX.updated)).then(r=>r.ok ? r.json() : null);
   return cache[m];
 }
 function dayMap(...ms){ const o={}; ms.forEach(m=>m&&m.days.forEach(d=>o[d.d]=d)); return o; }
@@ -551,7 +551,7 @@ async function loadIpo(){
   }catch(err){}
 }
 async function openKings(m){
-  const md = await month(m); if (!md) return;
+  const md = await month(m) || {days:[]};
   const [y, mo] = m.split("-").map(Number);
   const rows = [];
   md.days.slice().sort((a,b)=>b.d.localeCompare(a.d)).forEach(day=>{
@@ -560,7 +560,7 @@ async function openKings(m){
   const cnt = {}; rows.forEach(r=> cnt[r.s.n]=(cnt[r.s.n]||0)+1);
   const rep = Object.entries(cnt).filter(([,c])=>c>1).sort((a,b)=>b[1]-a[1]);
   let h = '<div class="sh"><h2>👑 '+mo+'월 찐 대장</h2><button class="x" id="xb">닫기</button></div>';
-  h += '<div style="margin:10px 0 4px">'+IDX.months.map(x=>'<span class="kpill'+(x===m?' on':'')+'" data-m="'+x+'">'+(+x.slice(5))+'월</span>').join("")+'</div>';
+  h += '<div style="margin:10px 0 4px">'+IDX.months.map(x=>'<span class="kpill'+(x===m?' on':'')+'" data-m="'+x+'">'+(x.slice(0,4)===m.slice(0,4)?'':x.slice(2,4)+'년 ')+(+x.slice(5))+'월</span>').join("")+'</div>';
   h += '<p class="summ">테마 전체가 같이 오른 날(확산 70%↑) 그 테마의 거래대금 1위. 이 달 <b>'+rows.length+'건</b>'+
        (rep.length?' · 여러 번: '+rep.slice(0,6).map(([n,c])=>esc(n)+' '+c+'회').join(', '):'')+'</p>';
   let last = "";
@@ -616,7 +616,7 @@ function tlAddLive(L){
     t.stocks_n = new Set(t.ev.map(e=>e[1])).size;
   });
 }
-const tlMd = k => (+k.slice(4,6))+'/'+(+k.slice(6));
+const tlMd = k => (k.slice(0,4)===String(new Date().getFullYear())?'':k.slice(2,4)+'년 ')+(+k.slice(4,6))+'/'+(+k.slice(6));
 const tlWd = k => WD[new Date(+k.slice(0,4), +k.slice(4,6)-1, +k.slice(6)).getDay()];
 function tlShow(h){
   $("#sheet").innerHTML = h; $("#sheet").style.display="block"; $("#ov").style.display="block"; $("#sheet").scrollTop=0;
@@ -979,7 +979,7 @@ function perfHtml(key){
   if (L && B) h += '<div class="pfr">비교 · 20일 뒤 평균: 달력 전체 주도 1일차 '+f1p(L.mean)+', 아무 종목 '+f1p(B.mean)+'</div>';
   h += '<table class="pft"><tr><th>등장일</th><th>그날</th><th></th><th>5일 뒤</th><th>20일 뒤</th></tr>';
   rows.forEach((r,i)=>{
-    h += '<tr data-d="'+r[0]+'"'+(i>=SHOW?' class="pfx" style="display:none"':'')+'><td>'+(+r[0].slice(4,6))+'/'+(+r[0].slice(6))+'</td>'+
+    h += '<tr data-d="'+r[0]+'"'+(i>=SHOW?' class="pfx" style="display:none"':'')+'><td>'+tlMd(r[0])+'</td>'+
          '<td class="u">'+f1p(r[1])+'</td><td class="tgc">'+(TG[r[2]]||'')+'</td>'+td(r[3])+td(r[4])+'</tr>';
   });
   h += '</table>';
@@ -998,7 +998,7 @@ async function setHits(key){
   const pf = perfHtml(key);
   bar.style.display = "block";
   bar.innerHTML = '<b>'+esc(key)+'</b> 등장 '+ds.length+'일 · '+
-    (pf ? '' : ds.slice().reverse().slice(0,40).map(d=>'<a data-d="'+d+'">'+(+d.slice(4,6))+'/'+(+d.slice(6))+'</a>').join(""))+
+    (pf ? '' : ds.slice().reverse().slice(0,40).map(d=>'<a data-d="'+d+'">'+tlMd(d)+'</a>').join(""))+
     ' <a id="clr">지우기</a>'+pf;
   bar.querySelectorAll("[data-d]").forEach(a=>a.onclick=async()=>{
     const d=a.dataset.d, m=d.slice(0,4)+"-"+d.slice(4,6); await render(m);
@@ -1026,6 +1026,8 @@ document.addEventListener("click", e=>{ if (!e.target.closest(".search")) $("#su
   IDX = await fetch("data/index.json?t="+Date.now()).then(r=>r.json());
   try{ [LIVE] = await Promise.all([liveData(), liveIdx()]); }catch(e){}
   if (LIVE && LIVE.d===ymd(new Date()) && liveOn()) $("#liveb").classList.add("on");
+  const lm = LIVE && LIVE.d===ymd(new Date()) && LIVE.d.slice(0,4)+"-"+LIVE.d.slice(4,6);
+  if (lm && !IDX.months.includes(lm)) IDX.months.push(lm);     // 달의 첫 거래일: 16:30 확정 전엔 그 달 파일이 없어 오늘 칸이 안 보였다
   await loadIpo();
   const hd = (location.hash.match(/d=(\d{8})/)||[])[1];       // 공유용 딥링크 #d=20261001
   const hm = hd && hd.slice(0,4)+"-"+hd.slice(4,6);

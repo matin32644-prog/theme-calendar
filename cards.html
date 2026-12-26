@@ -188,7 +188,7 @@ const KEY = "tcards_v1", TLKEY = "tcards_tl";
 
 /* ---------- 날짜 ---------- */
 const dayIdx = t => Math.floor((t - new Date(t).getTimezoneOffset() * MIN - CUT) / DAY);
-const md = d => (+d.slice(4, 6)) + "/" + (+d.slice(6, 8));
+const md = d => (d.slice(0, 4) === String(new Date().getFullYear()) ? "" : d.slice(2, 4) + "년 ") + (+d.slice(4, 6)) + "/" + (+d.slice(6, 8));
 const ymd = d => d.slice(0, 4) + "." + d.slice(4, 6) + "." + d.slice(6, 8);
 const pct = v => (v > 0 ? "+" : "") + (+v).toFixed(1) + "%";
 const won = v => Math.round(v).toLocaleString("ko-KR") + "억";
